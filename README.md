@@ -66,35 +66,35 @@ This allows users to customize transaction classification based on their own acc
 The home screen provides an overview of wallet balances and financial activity.
 
 <p align="center">
-  <img src="image1.png" alt="Wallet App Home Screen" width="300"/>
+  <img src="image1.jpg" alt="Wallet App Home Screen" width="300"/>
 </p>
 
 ### Transaction Input
 Add income, expenses, and transfers with customizable categories and sources.
 
 <p align="center">
-  <img src="image2.png" alt="Transaction Input Screen" width="300"/>
+  <img src="image2.jpg" alt="Transaction Input Screen" width="300"/>
 </p>
 
 ### Transaction History
 View and manage previously recorded financial transactions.
 
 <p align="center">
-  <img src="image3.png" alt="Transaction History Screen" width="300"/>
+  <img src="image3.jpg" alt="Transaction History Screen" width="300"/>
 </p>
 
 ### Analytics
 Get insights into income, expenses, and financial activity.
 
 <p align="center">
-  <img src="image4.png" alt="Wallet App Analytics Screen" width="300"/>
+  <img src="image4.jpg" alt="Wallet App Analytics Screen" width="300"/>
 </p>
 
 ### Settings
 Manage application preferences and customize wallet configurations.
 
 <p align="center">
-  <img src="image5.png" alt="Wallet App Settings Screen" width="300"/>
+  <img src="image5.jpg" alt="Wallet App Settings Screen" width="300"/>
 </p>
 
 ## Tech Stack
