@@ -60,6 +60,43 @@ The application allows users to configure how parsed SMS transactions are catego
 
 This allows users to customize transaction classification based on their own accounts, spending habits, and SMS formats.
 
+## Screenshots
+
+### Home
+The home screen provides an overview of wallet balances and financial activity.
+
+<p align="center">
+  <img src="image1.png" alt="Wallet App Home Screen" width="300"/>
+</p>
+
+### Transaction Input
+Add income, expenses, and transfers with customizable categories and sources.
+
+<p align="center">
+  <img src="image2.png" alt="Transaction Input Screen" width="300"/>
+</p>
+
+### Transaction History
+View and manage previously recorded financial transactions.
+
+<p align="center">
+  <img src="image3.png" alt="Transaction History Screen" width="300"/>
+</p>
+
+### Analytics
+Get insights into income, expenses, and financial activity.
+
+<p align="center">
+  <img src="image4.png" alt="Wallet App Analytics Screen" width="300"/>
+</p>
+
+### Settings
+Manage application preferences and customize wallet configurations.
+
+<p align="center">
+  <img src="image5.png" alt="Wallet App Settings Screen" width="300"/>
+</p>
+
 ## Tech Stack
 
 | Technology | Purpose |
@@ -187,6 +224,11 @@ An example Flutter project structure is shown below. Adjust it to match the actu
 wallet-app/
 ├── android/
 ├── ios/
+├── image1.png
+├── image2.png
+├── image3.png
+├── image4.png
+├── image5.png
 ├── lib/
 │   ├── core/
 │   │   ├── constants/
@@ -235,8 +277,8 @@ SMS messages and financial records are sensitive information. Their handling sho
 
 ## Author
 
-Austin J
+**Austin J**
 
 Associate Software Engineer
 
-GitHub: https://github.com/AustinJNilavoor
+GitHub: [AustinJNilavoor](https://github.com/AustinJNilavoor)
