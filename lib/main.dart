@@ -24,7 +24,7 @@ Future<void> main() async {
   Hive.registerAdapter(SmsMappingTypeAdapter());
   Hive.registerAdapter(SmsMatchFieldAdapter());
 
-  await Hive.openBox<SmsSyncState>('smsSyncStateBox');
+  await Hive.openBox<SmsSyncState>('smsSyncState');
   await Hive.openBox<SmsMapping>('smsMappings');
   await Hive.openBox<Transaction>('transactions');
   await Hive.openBox<Category>('categories');

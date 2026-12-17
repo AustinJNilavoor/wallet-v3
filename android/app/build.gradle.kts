@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.austin.wallet"
+    namespace = "com.ajn.wallet"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 

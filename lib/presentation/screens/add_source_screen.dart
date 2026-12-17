@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 import 'package:wallet/core/app_colors.dart';
@@ -31,8 +30,11 @@ class _AddSourceScreenState extends State<AddSourceScreen> {
 
   bool isIncludedInTotal = true;
   SourceType type = SourceType.normal;
+  bool _saving = false;
 
   bool get isEditing => widget.editSource != null;
+  bool get _hasLimit =>
+      type == SourceType.creditCard || type == SourceType.milestone;
 
   @override
   void initState() {
@@ -41,7 +43,8 @@ class _AddSourceScreenState extends State<AddSourceScreen> {
       final s = widget.editSource!;
       nameController.text = s.name;
       balanceController.text = s.balance.toString();
-      creditLimitController.text = (s.limit ?? 0).toString();
+      final limit = s.limit ?? 0;
+      creditLimitController.text = limit > 0 ? limit.toString() : '';
       _selectedIcon.value = s.iconIndex;
       _selectedColor.value = s.colorValue;
       isIncludedInTotal = s.isIncludedInTotal;
@@ -61,22 +64,20 @@ class _AddSourceScreenState extends State<AddSourceScreen> {
     super.dispose();
   }
 
+  // ───────────────────────── Logic (unchanged behaviour) ─────────────────────────
+
   Future<void> _saveSource() async {
+    if (_saving) return;
     if (!_formKey.currentState!.validate()) return;
 
     final name = nameController.text.trim();
     final balance = double.tryParse(balanceController.text.trim()) ?? 0.0;
     double limit = 0.0;
-    if (type == SourceType.creditCard || type == SourceType.milestone) {
-      final limitValue = double.tryParse(creditLimitController.text.trim());
-      if (limitValue == null || limitValue <= 0) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Please enter a valid credit limit")),
-        );
-        return;
-      }
-      limit = limitValue;
+    if (_hasLimit) {
+      limit = double.parse(creditLimitController.text.trim());
     }
+
+    setState(() => _saving = true);
     try {
       if (isEditing) {
         final s = widget.editSource!;
@@ -107,61 +108,103 @@ class _AddSourceScreenState extends State<AddSourceScreen> {
         );
         await Boxes.getSources().put(id, newSource);
       }
+      if (!mounted) return;
       Navigator.pop(context);
     } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text("Failed to save")));
     }
   }
 
+  String _typeLabel(SourceType t) {
+    final spaced = t.name.replaceAllMapped(
+      RegExp(r'(?<=[a-z])(?=[A-Z])'),
+      (_) => ' ',
+    );
+    final lower = spaced.toLowerCase();
+    return lower[0].toUpperCase() + lower.substring(1);
+  }
+
+  Color _darken(Color c, [double amount = 0.12]) {
+    final hsl = HSLColor.fromColor(c);
+    return hsl
+        .withLightness((hsl.lightness - amount).clamp(0.0, 1.0))
+        .toColor();
+  }
+
+  // ───────────────────────────────── UI ─────────────────────────────────
+
   @override
   Widget build(BuildContext context) {
+    final primary = Theme.of(context).colorScheme.primary;
+
     return Scaffold(
       backgroundColor: Colors.grey[50],
       appBar: AppBar(
         elevation: 0,
+        scrolledUnderElevation: 0,
         backgroundColor: Colors.transparent,
+        centerTitle: false,
         title: Text(
-          isEditing ? "Edit Source" : "New Source",
+          isEditing ? "Edit source" : "New source",
           style: const TextStyle(
             color: Colors.black87,
-            fontWeight: FontWeight.bold,
+            fontWeight: FontWeight.w800,
+            fontSize: 22,
           ),
         ),
         iconTheme: const IconThemeData(color: Colors.black87),
       ),
       bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+          decoration: BoxDecoration(
+            color: Colors.grey[50],
+            border: Border(top: BorderSide(color: Colors.grey.shade200)),
+          ),
           child: ElevatedButton(
-            onPressed: _saveSource,
+            onPressed: _saving ? null : _saveSource,
             style: ElevatedButton.styleFrom(
-              minimumSize: const Size(double.infinity, 54),
+              elevation: 0,
+              minimumSize: const Size(double.infinity, 56),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(18),
               ),
-              backgroundColor: Theme.of(context).colorScheme.primary,
+              backgroundColor: primary,
               foregroundColor: Theme.of(context).colorScheme.onPrimary,
             ),
-            child: Text(
-              isEditing ? "Update Source" : "Create Source",
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
+            child: _saving
+                ? const SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(strokeWidth: 2.5),
+                  )
+                : Text(
+                    isEditing ? "Save changes" : "Create source",
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
           ),
         ),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
         child: Form(
           key: _formKey,
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildHeaderPreview(),
-              const SizedBox(height: 30),
-              _buildFormSection(),
-              const SizedBox(height: 20),
-              _buildCustomizationSection(),
+              _buildPreviewCard(),
+              const SizedBox(height: 24),
+              _buildDetailsSection(),
+              const SizedBox(height: 16),
+              _buildAppearanceSection(),
             ],
           ),
         ),
@@ -169,141 +212,150 @@ class _AddSourceScreenState extends State<AddSourceScreen> {
     );
   }
 
-  Widget _buildHeaderPreview() {
-    return Column(
-      children: [
-        ValueListenableBuilder2<int, int>(
-          first: _selectedIcon,
-          second: _selectedColor,
-          builder: (_, iconIdx, colorVal, __) {
-            final themeColor = Color(colorVal);
-            return Container(
-              width: 90,
-              height: 90,
-              decoration: BoxDecoration(
-                color: themeColor,
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: themeColor.withValues(alpha: 0.4),
-                    blurRadius: 20,
-                    offset: const Offset(0, 8),
+  // ───────────── Live preview ─────────────
+
+  Widget _buildPreviewCard() {
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        _selectedIcon,
+        _selectedColor,
+        nameController,
+        balanceController,
+        creditLimitController,
+      ]),
+      builder: (context, _) {
+        final base = Color(_selectedColor.value);
+        final name = nameController.text.trim();
+        final balance = double.tryParse(balanceController.text.trim()) ?? 0.0;
+        final limit = double.tryParse(creditLimitController.text.trim());
+
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+          width: double.infinity,
+          padding: const EdgeInsets.all(22),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(28),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [base, _darken(base)],
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: base.withValues(alpha: 0.35),
+                blurRadius: 24,
+                offset: const Offset(0, 12),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 52,
+                    height: 52,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Icon(
+                      SourceIcons.icons[_selectedIcon.value],
+                      size: 26,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const Spacer(),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      _typeLabel(type),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
                 ],
               ),
-              child: Icon(
-                SourceIcons.icons[iconIdx],
-                size: 42,
-                color: Colors.white,
+              const SizedBox(height: 28),
+              Text(
+                name.isEmpty ? "Source name" : name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: name.isEmpty ? 0.6 : 0.9),
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-            );
-          },
-        ),
-        const SizedBox(height: 16),
-        TextFormField(
-          textCapitalization: TextCapitalization.sentences,
-          controller: nameController,
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-          decoration: const InputDecoration(
-            hintText: "Source Name",
-            border: InputBorder.none,
-            hintStyle: TextStyle(color: Colors.grey),
+              const SizedBox(height: 4),
+              Text(
+                "₹ ${balance.toStringAsFixed(2)}",
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 34,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.5,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Icon(
+                    isIncludedInTotal
+                        ? Icons.check_circle_rounded
+                        : Icons.remove_circle_outline_rounded,
+                    size: 15,
+                    color: Colors.white.withValues(alpha: 0.8),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    isIncludedInTotal
+                        ? "Counted in net worth"
+                        : "Not counted in net worth",
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.8),
+                      fontSize: 12.5,
+                    ),
+                  ),
+                  if (_hasLimit && limit != null && limit > 0) ...[
+                    const Spacer(),
+                    Text(
+                      "Limit ₹ ${limit.toStringAsFixed(0)}",
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.8),
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ],
           ),
-          validator: (v) => v == null || v.isEmpty ? "Required" : null,
-        ),
-      ],
+        );
+      },
     );
   }
 
-  Widget _buildFormSection() {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 10,
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          TextFormField(
-            controller: balanceController,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(
-              labelText: "Balance",
-              prefixIcon: const Icon(Icons.currency_rupee),
-              filled: true,
-              fillColor: Colors.grey[50],
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
-                borderSide: BorderSide.none,
-              ),
-            ),
-          ),
-          const SizedBox(height: 20),
-          _buildSwitchRow(
-            "Include in net worth",
-            isIncludedInTotal,
-            (v) => setState(() => isIncludedInTotal = v),
-          ),
-          const Divider(height: 32),
-          DropdownButtonFormField<SourceType>(
-            initialValue: type,
-            decoration: InputDecoration(
-              labelText: "Source Type",
-              filled: true,
-              fillColor: Colors.grey[50],
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
-                borderSide: BorderSide.none,
-              ),
-            ),
-            items: SourceType.values.map((sourceType) {
-              return DropdownMenuItem<SourceType>(
-                value: sourceType,
-                child: Text(
-                  sourceType.name[0].toUpperCase() +
-                      sourceType.name.substring(1),
-                ),
-              );
-            }).toList(),
-            onChanged: (value) {
-              if (value != null) {
-                setState(() => type = value);
-              }
-            },
-          ),
-          if (type == SourceType.creditCard ||
-              type == SourceType.milestone) ...[
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: creditLimitController,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: InputDecoration(
-                labelText: "Credit Limit",
-                filled: true,
-                fillColor: Colors.grey[50],
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide.none,
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
+  // ───────────── Sections ─────────────
 
-  Widget _buildCustomizationSection() {
+  Widget _sectionCard({required String title, required Widget child}) {
     return Container(
+      width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -318,18 +370,200 @@ class _AddSourceScreenState extends State<AddSourceScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            "Select Theme Color",
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+              color: Colors.black87,
+            ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
+          child,
+        ],
+      ),
+    );
+  }
+
+  InputDecoration _inputDecoration({
+    required String label,
+    String? hint,
+    IconData? prefixIcon,
+  }) {
+    final primary = Theme.of(context).colorScheme.primary;
+    OutlineInputBorder border(Color color, [double width = 0]) =>
+        OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: width == 0
+              ? BorderSide.none
+              : BorderSide(color: color, width: width),
+        );
+
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      prefixIcon: prefixIcon == null
+          ? null
+          : Icon(prefixIcon, size: 20, color: Colors.grey[600]),
+      filled: true,
+      fillColor: Colors.grey[50],
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+      border: border(Colors.transparent),
+      enabledBorder: border(Colors.transparent),
+      focusedBorder: border(primary, 1.5),
+      errorBorder: border(Colors.redAccent, 1.2),
+      focusedErrorBorder: border(Colors.redAccent, 1.5),
+    );
+  }
+
+  Widget _buildDetailsSection() {
+    return _sectionCard(
+      title: "Details",
+      child: Column(
+        children: [
+          TextFormField(
+            controller: nameController,
+            textCapitalization: TextCapitalization.sentences,
+            textInputAction: TextInputAction.next,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+            decoration: _inputDecoration(
+              label: "Name",
+              hint: "e.g. HDFC Savings",
+              prefixIcon: Icons.edit_outlined,
+            ),
+            validator: (v) =>
+                v == null || v.trim().isEmpty ? "Enter a name" : null,
+          ),
+          const SizedBox(height: 14),
+          TextFormField(
+            controller: balanceController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+            decoration: _inputDecoration(
+              label: "Balance",
+              prefixIcon: Icons.currency_rupee,
+            ),
+          ),
+          const SizedBox(height: 22),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              "Type",
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: Colors.grey[700],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          _buildTypeChips(),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOut,
+            alignment: Alignment.topCenter,
+            child: _hasLimit
+                ? Padding(
+                    padding: const EdgeInsets.only(top: 18),
+                    child: TextFormField(
+                      controller: creditLimitController,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      decoration: _inputDecoration(
+                        label: "Credit limit",
+                        prefixIcon: Icons.speed_rounded,
+                      ),
+                      validator: (v) {
+                        final value = double.tryParse((v ?? '').trim());
+                        if (value == null || value <= 0) {
+                          return "Enter a valid credit limit";
+                        }
+                        return null;
+                      },
+                    ),
+                  )
+                : const SizedBox(width: double.infinity),
+          ),
+          const SizedBox(height: 14),
+          Divider(height: 1, color: Colors.grey.shade200),
+          const SizedBox(height: 6),
+          _buildSwitchRow(
+            title: "Include in net worth",
+            subtitle: "Add this balance to your total",
+            value: isIncludedInTotal,
+            onChanged: (v) => setState(() => isIncludedInTotal = v),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTypeChips() {
+    final primary = Theme.of(context).colorScheme.primary;
+    final onPrimary = Theme.of(context).colorScheme.onPrimary;
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: SourceType.values.map((t) {
+        final selected = t == type;
+        return GestureDetector(
+          onTap: () => setState(() => type = t),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            decoration: BoxDecoration(
+              color: selected ? primary : Colors.grey[50],
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: selected ? primary : Colors.grey.shade200,
+              ),
+            ),
+            child: Text(
+              _typeLabel(t),
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: selected ? onPrimary : Colors.black87,
+              ),
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  Widget _buildAppearanceSection() {
+    return _sectionCard(
+      title: "Appearance",
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            "Theme color",
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              color: Colors.grey[700],
+            ),
+          ),
+          const SizedBox(height: 14),
           _buildColorPicker(),
-          const SizedBox(height: 30),
-          const Text(
-            "Select Icon",
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+          const SizedBox(height: 26),
+          Text(
+            "Icon",
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              color: Colors.grey[700],
+            ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           _buildIconGrid(),
         ],
       ),
@@ -337,67 +571,57 @@ class _AddSourceScreenState extends State<AddSourceScreen> {
   }
 
   Widget _buildColorPicker() {
-    return SizedBox(
-      height: 50,
-      child: PageView.builder(
-        controller: PageController(viewportFraction: 0.9),
-        itemCount: (AppColors.palette.length / 5).ceil(),
-        itemBuilder: (_, pageIndex) {
-          final start = pageIndex * 5;
-          final end = (start + 5).clamp(0, AppColors.palette.length);
-          final colors = AppColors.palette.sublist(start, end);
-
-          return Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: colors.map((color) {
-              return ValueListenableBuilder<int>(
-                valueListenable: _selectedColor,
-                builder: (_, selected, __) {
-                  final isSelected = selected == color.toARGB32();
-                  return GestureDetector(
-                    onTap: () => _selectedColor.value = color.toARGB32(),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      width: isSelected ? 42 : 34,
-                      height: isSelected ? 42 : 34,
-                      decoration: BoxDecoration(
-                        color: color,
-                        shape: BoxShape.circle,
-                        border: isSelected
-                            ? Border.all(color: Colors.white, width: 3)
-                            : null,
-                        boxShadow: isSelected
-                            ? [
-                                BoxShadow(
-                                  color: color.withValues(alpha: 0.4),
-                                  blurRadius: 8,
-                                ),
-                              ]
-                            : null,
-                      ),
-                    ),
-                  );
-                },
-              );
-            }).toList(),
-          );
-        },
-      ),
+    return ValueListenableBuilder<int>(
+      valueListenable: _selectedColor,
+      builder: (_, selected, __) {
+        return Wrap(
+          spacing: 14,
+          runSpacing: 14,
+          children: AppColors.palette.map((color) {
+            final isSelected = selected == color.toARGB32();
+            return GestureDetector(
+              onTap: () => _selectedColor.value = color.toARGB32(),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                width: 42,
+                height: 42,
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: isSelected ? color : Colors.transparent,
+                    width: 2,
+                  ),
+                ),
+                child: Container(
+                  decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+                  child: isSelected
+                      ? const Icon(Icons.check_rounded,
+                          size: 18, color: Colors.white)
+                      : null,
+                ),
+              ),
+            );
+          }).toList(),
+        );
+      },
     );
   }
 
   Widget _buildIconGrid() {
-    return ValueListenableBuilder<int>(
-      valueListenable: _selectedIcon,
-      builder: (_, selected, __) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([_selectedIcon, _selectedColor]),
+      builder: (_, __) {
+        final selected = _selectedIcon.value;
+        final accent = Color(_selectedColor.value);
         return GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           itemCount: SourceIcons.icons.length,
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 6,
-            mainAxisSpacing: 12,
-            crossAxisSpacing: 12,
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
           ),
           itemBuilder: (_, index) {
             final isSelected = selected == index;
@@ -406,8 +630,17 @@ class _AddSourceScreenState extends State<AddSourceScreen> {
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 200),
                 decoration: BoxDecoration(
-                  color: isSelected ? Colors.blueAccent : Colors.grey[100],
-                  borderRadius: BorderRadius.circular(12),
+                  color: isSelected ? accent : Colors.grey[100],
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: isSelected
+                      ? [
+                          BoxShadow(
+                            color: accent.withValues(alpha: 0.35),
+                            blurRadius: 8,
+                            offset: const Offset(0, 3),
+                          ),
+                        ]
+                      : null,
                 ),
                 child: Icon(
                   SourceIcons.icons[index],
@@ -422,43 +655,36 @@ class _AddSourceScreenState extends State<AddSourceScreen> {
     );
   }
 
-  Widget _buildSwitchRow(
-    String title,
-    bool value,
-    ValueChanged<bool> onChanged,
-  ) {
+  Widget _buildSwitchRow({
+    required String title,
+    required String subtitle,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+  }) {
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
-          title,
-          style: const TextStyle(fontSize: 16, color: Colors.black87),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.black87,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: TextStyle(fontSize: 12.5, color: Colors.grey[600]),
+              ),
+            ],
+          ),
         ),
         Switch.adaptive(value: value, onChanged: onChanged),
       ],
     );
   }
-}
-
-/// 🔧 Helper for listening to two Notifiers
-class ValueListenableBuilder2<A, B> extends StatelessWidget {
-  final ValueListenable<A> first;
-  final ValueListenable<B> second;
-  final Widget Function(BuildContext context, A a, B b, Widget? child) builder;
-
-  const ValueListenableBuilder2({
-    super.key,
-    required this.first,
-    required this.second,
-    required this.builder,
-  });
-
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder<A>(
-    valueListenable: first,
-    builder: (context, a, _) => ValueListenableBuilder<B>(
-      valueListenable: second,
-      builder: (context, b, _) => builder(context, a, b, null),
-    ),
-  );
 }

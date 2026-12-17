@@ -1,31 +1,45 @@
 import 'dart:math' as math;
- 
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:intl/intl.dart';
+import 'package:local_auth/local_auth.dart';
 import 'package:wallet/core/boxes.dart';
 import 'package:wallet/core/source_icons.dart';
 import 'package:wallet/data/models/source.dart';
 import 'package:reorderables/reorderables.dart';
- 
+
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
- 
+
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
 }
- 
+
 class _DashboardScreenState extends State<DashboardScreen>
     with SingleTickerProviderStateMixin {
   final format = NumberFormat('##,##,##0.00');
   final compactFormat = NumberFormat('##,##,##0');
   Set<String> flippedCards = {};
   bool _isBalanceVisible = false;
- 
+
   /// One shared controller drives the wave motion of every milestone card.
   late final AnimationController _waveController;
- 
+  final LocalAuthentication _localAuth = LocalAuthentication();
+
+  Future<bool> _authenticateUser() async {
+    try {
+      return await _localAuth.authenticate(
+        localizedReason: 'Authenticate to view your balance',
+        biometricOnly: true,
+      );
+    } catch (e) {
+      debugPrint('Biometric authentication failed: $e');
+      return false;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -34,13 +48,13 @@ class _DashboardScreenState extends State<DashboardScreen>
       duration: const Duration(seconds: 4),
     )..repeat();
   }
- 
+
   @override
   void dispose() {
     _waveController.dispose();
     super.dispose();
   }
- 
+
   Color _getBalanceColor(Source source, double usage) {
     if (source.type != SourceType.creditCard) {
       return source.balance >= 0 ? Colors.green : Colors.red;
@@ -52,20 +66,20 @@ class _DashboardScreenState extends State<DashboardScreen>
     if (usage < 0.4) return Colors.orange;
     return Colors.red;
   }
- 
+
   Color _getProgressColor(double usage) {
     if (usage < 0.3) return Colors.blue;
     if (usage < 0.4) return Colors.orange;
     return Colors.red;
   }
- 
+
   /// Milestone progress = saved balance / target (stored in `limit`).
   double _milestoneProgress(Source source) {
     final target = source.limit ?? 0;
     if (target <= 0) return 0.0;
     return (source.balance / target).clamp(0.0, 1.0).toDouble();
   }
- 
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -89,21 +103,21 @@ class _DashboardScreenState extends State<DashboardScreen>
       ),
     );
   }
- 
+
   Widget _buildSourceCard(Source source) {
     double usagePercent = 0.0;
- 
+
     final creditLimit = source.limit ?? 0;
- 
+
     if (source.type == SourceType.creditCard && creditLimit > 0) {
       usagePercent = source.balance.abs() / creditLimit;
       usagePercent = usagePercent.clamp(0.0, 1.0).toDouble();
     }
- 
+
     final baseColor = Color(source.colorValue);
     final bgColor = baseColor.withValues(alpha: 0.15);
     final isFlipped = flippedCards.contains(source.id);
- 
+
     Widget front;
     if (source.type == SourceType.milestone) {
       front = _buildMilestoneFrontCard(source, baseColor, bgColor);
@@ -117,7 +131,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     } else {
       front = _buildFrontCard(source, baseColor, bgColor, usagePercent);
     }
- 
+
     return RepaintBoundary(
       child: GestureDetector(
         onTap: () {
@@ -146,7 +160,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       ),
     );
   }
- 
+
   BoxDecoration _cardDecoration(Color baseColor) {
     return BoxDecoration(
       color: Colors.white,
@@ -160,7 +174,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       ],
     );
   }
- 
+
   Widget _buildCardTitleRow(
     Source source,
     Color baseColor,
@@ -194,7 +208,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       ],
     );
   }
- 
+
   /// Plain card for normal sources (no liquid).
   Widget _buildFrontCard(
     Source source,
@@ -236,7 +250,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       ),
     );
   }
- 
+
   /// Milestone: liquid level = saved / target.
   Widget _buildMilestoneFrontCard(
     Source source,
@@ -246,7 +260,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     final progress = _milestoneProgress(source);
     final target = source.limit ?? 0;
     final reached = progress >= 1.0;
- 
+
     return _buildLiquidCard(
       source: source,
       baseColor: baseColor,
@@ -260,11 +274,11 @@ class _DashboardScreenState extends State<DashboardScreen>
       subText: source.isBalanceHidden
           ? "of ₹ ••••"
           : target > 0
-              ? "of ₹ ${compactFormat.format(target)}"
-              : "No target set",
+          ? "of ₹ ${compactFormat.format(target)}"
+          : "No target set",
     );
   }
- 
+
   /// Credit card: liquid level = utilisation, colour follows utilisation
   /// (blue < 30%, orange < 40%, red above). Green when there is no dues.
   Widget _buildCreditCardFrontCard(
@@ -276,9 +290,10 @@ class _DashboardScreenState extends State<DashboardScreen>
     final limit = source.limit ?? 0;
     final hasCredit = source.balance > 0;
     final level = hasCredit ? 0.0 : usagePercent;
-    final liquidColor =
-        hasCredit ? Colors.green : _getProgressColor(usagePercent);
- 
+    final liquidColor = hasCredit
+        ? Colors.green
+        : _getProgressColor(usagePercent);
+
     return _buildLiquidCard(
       source: source,
       baseColor: baseColor,
@@ -294,11 +309,11 @@ class _DashboardScreenState extends State<DashboardScreen>
       subText: source.isBalanceHidden
           ? "of ₹ •••• limit"
           : limit > 0
-              ? "of ₹ ${compactFormat.format(limit)} limit"
-              : "No limit set",
+          ? "of ₹ ${compactFormat.format(limit)} limit"
+          : "No limit set",
     );
   }
- 
+
   /// Shared liquid-fill card used by milestones and credit cards.
   Widget _buildLiquidCard({
     required Source source,
@@ -402,7 +417,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       ),
     );
   }
- 
+
   Widget _buildBackCard(Source source, Color baseColor) {
     return Container(
       height: double.infinity,
@@ -432,11 +447,20 @@ class _DashboardScreenState extends State<DashboardScreen>
             title: "Hide balance",
             value: source.isBalanceHidden,
             onChanged: (v) async {
+              // Require fingerprint only when unhiding.
+              if (!v) {
+                final authenticated = await _authenticateUser();
+
+                if (!authenticated || !mounted) return;
+              }
+
               source.isBalanceHidden = v;
+
               try {
                 await source.save();
               } catch (e) {
                 if (!mounted) return;
+
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('Failed to save changes')),
                 );
@@ -447,7 +471,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       ),
     );
   }
- 
+
   Widget _buildSwitchRow({
     required String title,
     required bool value,
@@ -464,7 +488,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       ],
     );
   }
- 
+
   Widget _buildHeader() {
     return ValueListenableBuilder<Box<Source>>(
       valueListenable: Boxes.getSources().listenable(),
@@ -475,7 +499,7 @@ class _DashboardScreenState extends State<DashboardScreen>
             .where((s) => s.isIncludedInTotal)
             .fold(0, (sum, s) => sum + s.balance);
         double totalBalance = sources.fold(0, (sum, s) => sum + s.balance);
- 
+
         return RepaintBoundary(
           child: Container(
             margin: const EdgeInsets.all(12),
@@ -544,10 +568,23 @@ class _DashboardScreenState extends State<DashboardScreen>
                             : Icons.visibility,
                         color: Colors.white70,
                       ),
-                      onPressed: () {
-                        setState(() {
-                          _isBalanceVisible = !_isBalanceVisible;
-                        });
+                      onPressed: () async {
+                        if (_isBalanceVisible) {
+                          setState(() {
+                            _isBalanceVisible = false;
+                          });
+                          return;
+                        }
+
+                        final authenticated = await _authenticateUser();
+
+                        if (!mounted) return;
+
+                        if (authenticated) {
+                          setState(() {
+                            _isBalanceVisible = true;
+                          });
+                        }
                       },
                     ),
                   ],
@@ -559,14 +596,14 @@ class _DashboardScreenState extends State<DashboardScreen>
       },
     );
   }
- 
+
   Widget _buildSourceList() {
     return ValueListenableBuilder<Box<Source>>(
       valueListenable: Boxes.getSources().listenable(),
       builder: (context, box, _) {
         final sortedSources = box.values.toList()
           ..sort((a, b) => a.order.compareTo(b.order));
- 
+
         return Padding(
           padding: const EdgeInsets.all(12.0),
           child: ReorderableWrap(
@@ -575,16 +612,16 @@ class _DashboardScreenState extends State<DashboardScreen>
             needsLongPressDraggable: true,
             onReorder: (oldIndex, newIndex) {
               HapticFeedback.mediumImpact();
- 
+
               final item = sortedSources.removeAt(oldIndex);
               sortedSources.insert(newIndex, item);
- 
+
               final Map<dynamic, Source> updates = {};
               for (int i = 0; i < sortedSources.length; i++) {
                 sortedSources[i].order = i;
                 updates[sortedSources[i].key] = sortedSources[i];
               }
- 
+
               box.putAll(updates);
             },
             children: List.generate(sortedSources.length, (index) {
@@ -602,20 +639,20 @@ class _DashboardScreenState extends State<DashboardScreen>
     );
   }
 }
- 
+
 /// Paints a liquid that fills the canvas up to [level] (0..1) with
 /// two layered sine waves moving in opposite directions.
 class _LiquidPainter extends CustomPainter {
   final double level; // 0..1
   final double phase; // 0..2π, loops seamlessly
   final Color color;
- 
+
   _LiquidPainter({
     required this.level,
     required this.phase,
     required this.color,
   });
- 
+
   Path _wavePath(
     Size size, {
     required double top,
@@ -626,7 +663,8 @@ class _LiquidPainter extends CustomPainter {
     final path = Path()..moveTo(0, size.height);
     const step = 2.0;
     for (double x = 0; x <= size.width + step; x += step) {
-      final y = top +
+      final y =
+          top +
           math.sin((x / size.width) * 2 * math.pi * frequency + phaseShift) *
               amplitude;
       path.lineTo(x, y);
@@ -635,18 +673,18 @@ class _LiquidPainter extends CustomPainter {
     path.close();
     return path;
   }
- 
+
   @override
   void paint(Canvas canvas, Size size) {
     if (level <= 0.001) return;
- 
+
     // Liquid surface Y. Slight overshoot space so waves never clip at 100%.
     final top = size.height * (1 - level);
- 
+
     // Wave calms down near empty and full so it looks natural.
     final calm = math.sin(level.clamp(0.0, 1.0) * math.pi);
     final amp = 5.5 * calm;
- 
+
     // Back wave
     final back = _wavePath(
       size,
@@ -661,7 +699,7 @@ class _LiquidPainter extends CustomPainter {
         ..style = PaintingStyle.fill
         ..color = color.withValues(alpha: 0.22),
     );
- 
+
     // Front wave with vertical gradient
     final front = _wavePath(
       size,
@@ -683,13 +721,13 @@ class _LiquidPainter extends CustomPainter {
           ],
         ).createShader(Rect.fromLTWH(0, top - amp, size.width, size.height)),
     );
- 
+
     // Soft highlight line on the surface
     final highlight = Path();
     const step = 2.0;
     for (double x = 0; x <= size.width + step; x += step) {
-      final y = top +
-          math.sin((x / size.width) * 2 * math.pi * 1.6 + phase) * amp;
+      final y =
+          top + math.sin((x / size.width) * 2 * math.pi * 1.6 + phase) * amp;
       if (x == 0) {
         highlight.moveTo(x, y);
       } else {
@@ -704,10 +742,9 @@ class _LiquidPainter extends CustomPainter {
         ..color = Colors.white.withValues(alpha: 0.35 * calm),
     );
   }
- 
+
   @override
   bool shouldRepaint(covariant _LiquidPainter old) {
     return old.level != level || old.phase != phase || old.color != color;
   }
 }
- 
