@@ -17,6 +17,7 @@ Future<void> main() async {
   Hive.registerAdapter(TransactionAdapter());
   Hive.registerAdapter(CategoryAdapter());
   Hive.registerAdapter(SourceAdapter());
+  Hive.registerAdapter(SourceTypeAdapter());
   Hive.registerAdapter(TransactionTypeAdapter());
   Hive.registerAdapter(SmsSyncStateAdapter());
   Hive.registerAdapter(SmsMappingAdapter());

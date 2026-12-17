@@ -2,6 +2,17 @@ import 'package:hive/hive.dart';
 
 part 'source.g.dart';
 
+@HiveType(typeId: 10)
+enum SourceType {
+  @HiveField(0)
+  normal,
+ 
+  @HiveField(1)
+  creditCard,
+ 
+  @HiveField(2)
+  milestone,
+}
 @HiveType(typeId: 1)
 class Source extends HiveObject {
   @HiveField(0)
@@ -27,7 +38,7 @@ class Source extends HiveObject {
   DateTime lastUpdated;
 
   @HiveField(7)
-  bool isCreditCard;
+  SourceType type;
 
   @HiveField(8)
   bool isArchived;
@@ -36,7 +47,7 @@ class Source extends HiveObject {
   bool isBalanceHidden;
 
   @HiveField(10)
-  double? creditLimit;
+  double? limit;
 
   @HiveField(11)
   double? outstandingAmount;
@@ -58,10 +69,10 @@ class Source extends HiveObject {
     required this.isIncludedInTotal,
     required this.order,
     required this.lastUpdated,
-    required this.isCreditCard,
+    required this.type,
     this.isBalanceHidden = false,
     this.isArchived = false,
-    this.creditLimit,
+    this.limit,
     this.outstandingAmount,
     this.dueDays,
     this.billingDay,

@@ -21,13 +21,15 @@ class CategoryAdapter extends TypeAdapter<Category> {
       name: fields[1] as String,
       iconIndex: fields[2] as int,
       colorValue: fields[3] as int?,
+      order: fields[4] as int,
+      isIncluded: fields[5] as bool,
     );
   }
 
   @override
   void write(BinaryWriter writer, Category obj) {
     writer
-      ..writeByte(4)
+      ..writeByte(6)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -35,7 +37,11 @@ class CategoryAdapter extends TypeAdapter<Category> {
       ..writeByte(2)
       ..write(obj.iconIndex)
       ..writeByte(3)
-      ..write(obj.colorValue);
+      ..write(obj.colorValue)
+      ..writeByte(4)
+      ..write(obj.order)
+      ..writeByte(5)
+      ..write(obj.isIncluded);
   }
 
   @override

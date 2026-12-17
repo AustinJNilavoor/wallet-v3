@@ -2,46 +2,21 @@ import 'package:flutter/material.dart';
 
 class SourceIcons {
   static const List<IconData> icons = [
-    Icons.account_balance_wallet,
-    Icons.wallet,
-    Icons.monetization_on,
-
-    Icons.account_balance,
-    Icons.work,
-    Icons.business_center,
-    Icons.timer, 
-    Icons.history, 
-    
-    Icons.candlestick_chart, 
-    Icons.analytics, 
-    Icons.diversity_3, 
-    Icons.account_balance, 
-    Icons.credit_card,
-
-    Icons.smartphone,
-    Icons.qr_code_scanner,
-    Icons.nfc,
-    Icons.account_tree,
-
-    Icons.savings,
-    Icons.trending_up,
-    Icons.pie_chart,
-    Icons.lock,
-
-    Icons.receipt_long,
-    Icons.lightbulb_outline,
-    Icons.wifi,
-    Icons.water_drop,
-
-    Icons.directions_car,
-    Icons.local_gas_station,
-    Icons.ev_station,
-
-    Icons.home,
-    Icons.apartment,
-    Icons.shopping_bag,
-
-    Icons.star,
-    Icons.add_circle_outline,
+    Icons.account_balance, // 0 Bank
+    Icons.account_balance_wallet, // 1 Wallet
+    Icons.payments, // 2 Cash
+    Icons.credit_card, // 3 Card
+    Icons.qr_code_scanner, // 4 UPI
+    Icons.savings, // 5 Savings
+    Icons.lock, // 6 Fixed / recurring deposit
+    Icons.trending_up, // 7 Stocks / mutual funds
+    Icons.currency_bitcoin, // 8 Crypto
+    Icons.diamond, // 9 Gold
+    Icons.redeem, // 10 Gift / prepaid card
+    Icons.handshake, // 11 Lent / borrowed
+    Icons.work, // 12 Salary account
+    Icons.diversity_3, // 13 Family / shared
+    Icons.storefront, // 14 Business
+    Icons.star, // 15 Other
   ];
 }

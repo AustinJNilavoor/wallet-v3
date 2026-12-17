@@ -1,77 +1,47 @@
 import 'package:flutter/material.dart';
 
 class AppColors {
-  /// 🎨 Paginated palette (5 colors per page/shade)
-  /// Designed for a 5-item grid or horizontal scroll.
+  /// Soft, muted palette: 10 pages of 5, ordered dark to light.
+  /// No near-white shades, so icons stay visible on light backgrounds.
   static const List<Color> palette = [
-    // Page 1: 🔵 Blues (Deep to Sky)
-    Color(0xFF0D47A1), // Navy
-    Color(0xFF1976D2), // Royal
-    Color(0xFF2196F3), // Primary
-    Color(0xFF64B5F6), // Sky
-    Color(0xFFBBDEFB), // Pale Blue
+    // Page 1: Blue
+    Color(0xFF1E4E8C), Color(0xFF2F66B0), Color(0xFF3F7FCC),
+    Color(0xFF5B95D6), Color(0xFF76A9DE),
 
-    // Page 2: 🟢 Greens (Forest to Mint)
-    Color(0xFF1B5E20), // Dark Green
-    Color(0xFF388E3C), // Forest
-    Color(0xFF4CAF50), // Standard
-    Color(0xFF81C784), // Light Green
-    Color(0xFFC8E6C9), // Mint
+    // Page 2: Green
+    Color(0xFF276749), Color(0xFF2F855A), Color(0xFF3D9970),
+    Color(0xFF54AD83), Color(0xFF6FBF97),
 
-    // Page 3: 🔴 Reds (Wine to Pastel)
-    Color(0xFFB71C1C), // Maroon
-    Color(0xFFD32F2F), // Crimson
-    Color(0xFFF44336), // Red
-    Color(0xFFE57373), // Soft Red
-    Color(0xFFFFCDD2), // Blush
+    // Page 3: Teal
+    Color(0xFF155E63), Color(0xFF1C7C80), Color(0xFF25999B),
+    Color(0xFF3FAFAE), Color(0xFF63C1BE),
 
-    // Page 4: 🟠 Oranges (Burnt to Peach)
-    Color(0xFFE65100), // Burnt Orange
-    Color(0xFFF57C00), // Deep Orange
-    Color(0xFFFF9800), // Orange
-    Color(0xFFFFB74D), // Sandy
-    Color(0xFFFFE0B2), // Peach
+    // Page 4: Indigo
+    Color(0xFF363B7C), Color(0xFF474E9E), Color(0xFF5A63BC),
+    Color(0xFF737CCB), Color(0xFF8F97D8),
 
-    // Page 5: 🟣 Purples (Deep Purple to Lavender)
-    Color(0xFF4A148C), // Deep Violet
-    Color(0xFF7B1FA2), // Purple
-    Color(0xFF9C27B0), // Amethyst
-    Color(0xFFBA68C8), // Lavender
-    Color(0xFFE1BEE7), // Pale Purple
+    // Page 5: Purple
+    Color(0xFF5B3A78), Color(0xFF734B96), Color(0xFF8B5FB0),
+    Color(0xFFA077C1), Color(0xFFB591D0),
 
-    // Page 6: 🟡 Gold/Yellow (Better for UI than bright lemon)
-    Color(0xFFF57F17), // Dark Gold
-    Color(0xFFFBC02D), // Mustard
-    Color(0xFFFFD600), // Yellow
-    Color(0xFFFFF176), // Soft Yellow
-    Color(0xFFFFF9C4), // Cream
+    // Page 6: Rose
+    Color(0xFF8E3359), Color(0xFFAD4270), Color(0xFFC75686),
+    Color(0xFFD6729C), Color(0xFFE08FB1),
 
-    // Page 7: 🔵 Teal/Cyan (Ocean to Ice)
-    Color(0xFF004D40), // Deep Teal
-    Color(0xFF00796B), // Teal
-    Color(0xFF009688), // Standard Teal
-    Color(0xFF4DB6AC), // Seafoam
-    Color(0xFFB2DFDB), // Ice
+    // Page 7: Red / Coral
+    Color(0xFF9B3535), Color(0xFFBC4545), Color(0xFFD35B57),
+    Color(0xFFDF766E), Color(0xFFE89388),
 
-    // Page 8: 🩷 Pinks (Berry to Rose)
-    Color(0xFF880E4F), // Deep Berry
-    Color(0xFFC2185B), // Raspberry
-    Color(0xFFE91E63), // Pink
-    Color(0xFFF06292), // Rose
-    Color(0xFFF8BBD0), // Cotton Candy
+    // Page 8: Orange
+    Color(0xFF9C4A1A), Color(0xFFBD5D22), Color(0xFFD6742F),
+    Color(0xFFE28D48), Color(0xFFEBA666),
 
-    // Page 9: 🔷 Indigo (Midnight to Periwinkle)
-    Color(0xFF1A237E), // Midnight
-    Color(0xFF303F9F), // Indigo
-    Color(0xFF3F51B5), // Material Indigo
-    Color(0xFF7986CB), // Periwinkle
-    Color(0xFFC5CAE9), // Pale Indigo
+    // Page 9: Gold / Earth
+    Color(0xFF7A5A14), Color(0xFF97711B), Color(0xFFB38A28),
+    Color(0xFFC7A13E), Color(0xFF9C7B66),
 
-    // Page 10: ⚫ Greys (Slate to Silver)
-    Color(0xFF212121), // Charcoal
-    Color(0xFF616161), // Slate
-    Color(0xFF9E9E9E), // Grey
-    Color(0xFFBDBDBD), // Silver
-    Color(0xFFEEEEEE), // Gainsboro
+    // Page 10: Slate
+    Color(0xFF2D3748), Color(0xFF465366), Color(0xFF5F6E82),
+    Color(0xFF7C8A9C), Color(0xFF9BA6B4),
   ];
 }

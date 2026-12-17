@@ -16,10 +16,18 @@ class Category extends HiveObject {
   @HiveField(3)
   int? colorValue;
 
+  @HiveField(4)
+  int order;
+
+  @HiveField(5)
+  bool isIncluded;
+
   Category({
     required this.id,
     required this.name,
     required this.iconIndex,
     this.colorValue = 0xFF2196F3,
+    required this.order,
+    this.isIncluded = true,
   });
 }

@@ -24,10 +24,10 @@ class SourceAdapter extends TypeAdapter<Source> {
       isIncludedInTotal: fields[4] as bool,
       order: fields[5] as int,
       lastUpdated: fields[6] as DateTime,
-      isCreditCard: fields[7] as bool,
+      type: fields[7] as SourceType,
       isBalanceHidden: fields[9] as bool,
       isArchived: fields[8] as bool,
-      creditLimit: fields[10] as double?,
+      limit: fields[10] as double?,
       outstandingAmount: fields[11] as double?,
       dueDays: fields[13] as int?,
       billingDay: fields[12] as int?,
@@ -54,13 +54,13 @@ class SourceAdapter extends TypeAdapter<Source> {
       ..writeByte(6)
       ..write(obj.lastUpdated)
       ..writeByte(7)
-      ..write(obj.isCreditCard)
+      ..write(obj.type)
       ..writeByte(8)
       ..write(obj.isArchived)
       ..writeByte(9)
       ..write(obj.isBalanceHidden)
       ..writeByte(10)
-      ..write(obj.creditLimit)
+      ..write(obj.limit)
       ..writeByte(11)
       ..write(obj.outstandingAmount)
       ..writeByte(12)
@@ -78,6 +78,50 @@ class SourceAdapter extends TypeAdapter<Source> {
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is SourceAdapter &&
+          runtimeType == other.runtimeType &&
+          typeId == other.typeId;
+}
+
+class SourceTypeAdapter extends TypeAdapter<SourceType> {
+  @override
+  final int typeId = 10;
+
+  @override
+  SourceType read(BinaryReader reader) {
+    switch (reader.readByte()) {
+      case 0:
+        return SourceType.normal;
+      case 1:
+        return SourceType.creditCard;
+      case 2:
+        return SourceType.milestone;
+      default:
+        return SourceType.normal;
+    }
+  }
+
+  @override
+  void write(BinaryWriter writer, SourceType obj) {
+    switch (obj) {
+      case SourceType.normal:
+        writer.writeByte(0);
+        break;
+      case SourceType.creditCard:
+        writer.writeByte(1);
+        break;
+      case SourceType.milestone:
+        writer.writeByte(2);
+        break;
+    }
+  }
+
+  @override
+  int get hashCode => typeId.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SourceTypeAdapter &&
           runtimeType == other.runtimeType &&
           typeId == other.typeId;
 }

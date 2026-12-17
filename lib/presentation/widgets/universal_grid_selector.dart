@@ -14,6 +14,7 @@ class UniversalGridSelector<T> extends StatefulWidget {
   final IconData Function(T) iconBuilder;
   final String Function(T) idBuilder;
   final Color Function(T)? colorBuilder;
+  final int Function(T) orderBuilder;
 
   final ValueChanged<T> onSelect;
   final VoidCallback onAdd;
@@ -32,6 +33,7 @@ class UniversalGridSelector<T> extends StatefulWidget {
     required this.onSelect,
     required this.onAdd,
     required this.activeColor,
+    required this.orderBuilder,
     this.enableMoreButton = true,
   });
 
@@ -50,24 +52,21 @@ class _UniversalGridSelectorState<T> extends State<UniversalGridSelector<T>> {
       builder: (context, box, _) {
         final items = box.values.toList();
 
-        items.sort((a, b) {
-          // 1. Primary: Check for the Selected Item
-          if (widget.selectedItem != null) {
-            final selectedId = widget.idBuilder(widget.selectedItem as T);
-            bool isASelected = widget.idBuilder(a) == selectedId;
-            bool isBSelected = widget.idBuilder(b) == selectedId;
+items.sort((a, b) {
+  // Selected item always appears first
+  if (widget.selectedItem != null) {
+    final selectedId = widget.idBuilder(widget.selectedItem as T);
 
-            if (isASelected && !isBSelected) return -1;
-            if (!isASelected && isBSelected) return 1;
-          }
+    final isASelected = widget.idBuilder(a) == selectedId;
+    final isBSelected = widget.idBuilder(b) == selectedId;
 
-          // 2. Secondary: If both are Sources, sort by their 'order' property
-          if (a is Source && b is Source) {
-            return a.order.compareTo(b.order);
-          }
+    if (isASelected && !isBSelected) return -1;
+    if (!isASelected && isBSelected) return 1;
+  }
 
-          return 0;
-        });
+  // Sort by order
+  return widget.orderBuilder(a).compareTo(widget.orderBuilder(b));
+});
         const int crossAxisCount = 4;
 
         final bool showMore =

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:wallet/presentation/screens/add_category.dart';
 import 'package:wallet/presentation/screens/add_source_screen.dart';
+import 'package:wallet/presentation/screens/category_management_screen.dart';
 import 'package:wallet/presentation/screens/sms_list_screen.dart';
 import 'package:wallet/presentation/screens/sms_mapping_screen.dart'; // Ensure correct path
 
@@ -33,7 +33,7 @@ class SettingsScreen extends StatelessWidget {
                 subtitle: "Add or edit spending categories",
                 onTap: () => Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => const AddCategoryScreen()),
+                  MaterialPageRoute(builder: (_) => const CategoryManagementScreen(),),
                 ),
               ),
               const Divider(indent: 50),

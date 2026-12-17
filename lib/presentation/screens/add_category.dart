@@ -27,6 +27,7 @@ class _AddCategoryScreenState extends State<AddCategoryScreen> {
   final Uuid _uuid = const Uuid();
 
   bool get isEditing => widget.editCategory != null;
+  bool isIncluded = true;
 
   @override
   void initState() {
@@ -36,6 +37,7 @@ class _AddCategoryScreenState extends State<AddCategoryScreen> {
       _nameController.text = c.name;
       _selectedIndex.value = c.iconIndex;
       _selectedColor.value = c.colorValue ?? AppColors.palette.first.toARGB32();
+      isIncluded = c.isIncluded;
     }
   }
 
@@ -72,6 +74,7 @@ class _AddCategoryScreenState extends State<AddCategoryScreen> {
         c.name = name;
         c.iconIndex = _selectedIndex.value;
         c.colorValue = _selectedColor.value;
+        c.isIncluded = isIncluded;
         await c.save();
       } else {
         final category = Category(
@@ -79,6 +82,8 @@ class _AddCategoryScreenState extends State<AddCategoryScreen> {
           name: name,
           iconIndex: _selectedIndex.value,
           colorValue: _selectedColor.value,
+          order: DateTime.now().millisecondsSinceEpoch,
+          isIncluded: isIncluded,
         );
         await box.put(category.id, category);
       }
@@ -198,6 +203,20 @@ class _AddCategoryScreenState extends State<AddCategoryScreen> {
           ),
           const SizedBox(height: 16),
           _buildIconGrid(),
+          const SizedBox(height: 24),
+const Divider(),
+SwitchListTile.adaptive(
+  contentPadding: EdgeInsets.zero,
+  title: const Text(
+    "Include in totals",
+    style: TextStyle(fontWeight: FontWeight.w500),
+  ),
+  subtitle: const Text("Include this category in overall calculations"),
+  value: isIncluded,
+  onChanged: (value) {
+    setState(() => isIncluded = value);
+  },
+),
         ],
       ),
     );

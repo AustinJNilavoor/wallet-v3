@@ -7,6 +7,7 @@ import 'package:wallet/core/category_icons.dart';
 import 'package:wallet/core/source_icons.dart';
 import 'package:wallet/data/models/transaction.dart';
 import 'package:wallet/data/models/transaction_type.dart';
+import 'package:wallet/services/transaction_service.dart';
 import 'package:wallet/presentation/screens/input_screen.dart';
 import 'package:wallet/presentation/widgets/delete_dialog.dart';
 
@@ -19,7 +20,293 @@ class HistoryScreen extends StatefulWidget {
 
 class _HistoryScreenState extends State<HistoryScreen> {
   DateTime _selectedDate = DateTime.now();
-  final format = NumberFormat('##,##,##0.00');
+
+  // Indian digit grouping (12,34,567.00)
+  final format = NumberFormat.decimalPatternDigits(
+    locale: 'en_IN',
+    decimalDigits: 2,
+  );
+
+  _TxFilter _filter = _TxFilter();
+
+  String _fmtNum(double? v) {
+    if (v == null) return '';
+    return v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString();
+  }
+
+  String _typeLabel(TransactionType t) {
+    if (t == TransactionType.income) return 'Income';
+    if (t == TransactionType.transfer) return 'Transfer';
+    return 'Expense';
+  }
+
+  Future<void> _openFilterSheet() async {
+    final draft = _filter.copy();
+    final queryCtrl = TextEditingController(text: draft.query);
+    final minCtrl = TextEditingController(text: _fmtNum(draft.minAmount));
+    final maxCtrl = TextEditingController(text: _fmtNum(draft.maxAmount));
+    final categories = Boxes.getCategories().values.toList();
+    final sources = Boxes.getSources().values.toList();
+
+    final applied = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      // The scope disposes the controllers only after the sheet has left the
+      // tree, i.e. after its closing animation has finished.
+      builder: (ctx) => _ControllerScope(
+        controllers: [queryCtrl, minCtrl, maxCtrl],
+        child: StatefulBuilder(
+          builder: (ctx, setSheet) {
+            Widget title(String t) => Padding(
+              padding: const EdgeInsets.only(top: 18, bottom: 8),
+              child: Text(
+                t,
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                  color: Colors.grey,
+                ),
+              ),
+            );
+
+            final typeOptions = <MapEntry<String, TransactionType?>>[
+              const MapEntry('All', null),
+              const MapEntry('Income', TransactionType.income),
+              const MapEntry('Expense', TransactionType.expense),
+              const MapEntry('Transfer', TransactionType.transfer),
+            ];
+
+            return SafeArea(
+              child: Padding(
+                padding: EdgeInsets.only(
+                  bottom: MediaQuery.of(ctx).viewInsets.bottom,
+                ),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.of(ctx).size.height * 0.8,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Text(
+                                    'Filters',
+                                    style: TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: () {
+                                      draft.clear();
+                                      queryCtrl.clear();
+                                      minCtrl.clear();
+                                      maxCtrl.clear();
+                                      setSheet(() {});
+                                    },
+                                    child: const Text('Reset'),
+                                  ),
+                                ],
+                              ),
+                              TextField(
+                                controller: queryCtrl,
+                                decoration: InputDecoration(
+                                  hintText: 'Search note, category or source',
+                                  prefixIcon: const Icon(Icons.search),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  isDense: true,
+                                ),
+                              ),
+                              title('TYPE'),
+                              Wrap(
+                                spacing: 8,
+                                children: [
+                                  for (final o in typeOptions)
+                                    ChoiceChip(
+                                      label: Text(o.key),
+                                      selected: draft.type == o.value,
+                                      onSelected: (_) =>
+                                          setSheet(() => draft.type = o.value),
+                                    ),
+                                ],
+                              ),
+                              if (categories.isNotEmpty) ...[
+                                title('CATEGORY'),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 4,
+                                  children: [
+                                    for (final c in categories)
+                                      FilterChip(
+                                        label: Text(c.name),
+                                        selected: draft.categoryIds.contains(
+                                          c.id,
+                                        ),
+                                        onSelected: (v) => setSheet(() {
+                                          v
+                                              ? draft.categoryIds.add(c.id)
+                                              : draft.categoryIds.remove(c.id);
+                                        }),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                              if (sources.isNotEmpty) ...[
+                                title('SOURCE'),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 4,
+                                  children: [
+                                    for (final s in sources)
+                                      FilterChip(
+                                        label: Text(s.name),
+                                        selected: draft.sourceIds.contains(
+                                          s.id,
+                                        ),
+                                        onSelected: (v) => setSheet(() {
+                                          v
+                                              ? draft.sourceIds.add(s.id)
+                                              : draft.sourceIds.remove(s.id);
+                                        }),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                              title('AMOUNT (₹)'),
+                              Row(
+                                children: [
+                                  Expanded(child: _amountField(minCtrl, 'Min')),
+                                  const SizedBox(width: 12),
+                                  Expanded(child: _amountField(maxCtrl, 'Max')),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              SwitchListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text('Search all months'),
+                                value: draft.allTime,
+                                onChanged: (v) =>
+                                    setSheet(() => draft.allTime = v),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: FilledButton(
+                            onPressed: () {
+                              draft.query = queryCtrl.text.trim();
+                              draft.minAmount = double.tryParse(
+                                minCtrl.text.replaceAll(',', '').trim(),
+                              );
+                              draft.maxAmount = double.tryParse(
+                                maxCtrl.text.replaceAll(',', '').trim(),
+                              );
+                              Navigator.pop(ctx, true);
+                            },
+                            child: const Text('Apply'),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+
+    if (applied == true && mounted) {
+      setState(() => _filter = draft);
+    }
+  }
+
+  Widget _amountField(TextEditingController controller, String label) {
+    return TextField(
+      controller: controller,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      decoration: InputDecoration(
+        labelText: label,
+        isDense: true,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
+  }
+
+  Widget _buildActiveFilters() {
+    final f = _filter;
+    if (!f.isActive) return const SizedBox.shrink();
+
+    Widget chip(String label, VoidCallback onDelete) => Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: InputChip(
+        label: Text(label),
+        onDeleted: () => setState(onDelete),
+        visualDensity: VisualDensity.compact,
+      ),
+    );
+
+    String amountLabel() {
+      if (f.minAmount != null && f.maxAmount != null) {
+        return '₹${_fmtNum(f.minAmount)} - ₹${_fmtNum(f.maxAmount)}';
+      }
+      if (f.minAmount != null) return '≥ ₹${_fmtNum(f.minAmount)}';
+      return '≤ ₹${_fmtNum(f.maxAmount)}';
+    }
+
+    return SizedBox(
+      height: 44,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        children: [
+          if (f.type != null) chip(_typeLabel(f.type!), () => f.type = null),
+          if (f.categoryIds.isNotEmpty)
+            chip(
+              f.categoryIds.length == 1
+                  ? '1 category'
+                  : '${f.categoryIds.length} categories',
+              () => f.categoryIds.clear(),
+            ),
+          if (f.sourceIds.isNotEmpty)
+            chip(
+              f.sourceIds.length == 1
+                  ? '1 source'
+                  : '${f.sourceIds.length} sources',
+              () => f.sourceIds.clear(),
+            ),
+          if (f.minAmount != null || f.maxAmount != null)
+            chip(amountLabel(), () {
+              f.minAmount = null;
+              f.maxAmount = null;
+            }),
+          if (f.query.isNotEmpty) chip('"${f.query}"', () => f.query = ''),
+          if (f.allTime) chip('All months', () => f.allTime = false),
+          TextButton(
+            onPressed: () => setState(() => _filter = _TxFilter()),
+            child: const Text('Clear all'),
+          ),
+        ],
+      ),
+    );
+  }
 
   void _changeMonth(int value) {
     setState(() {
@@ -28,34 +315,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 
   Future<void> _handleDelete(Transaction tx) async {
-    final sourceBox = Boxes.getSources();
-
-    // 1. Revert the Primary Source balance
-    final source = sourceBox.get(tx.source.id);
-    if (source != null) {
-      if (tx.type == TransactionType.expense ||
-          tx.type == TransactionType.transfer) {
-        // If we spent or transferred out, give the money back
-        source.balance += tx.amount;
-      } else if (tx.type == TransactionType.income) {
-        // If it was income, take it away
-        source.balance -= tx.amount;
-      }
-      await source.save();
+    final result = await TransactionService.delete(tx);
+    if (!mounted) return;
+    if (!result.success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(result.error ?? 'Could not delete')),
+      );
     }
-
-    // 2. Revert the Destination Source balance (if it was a Transfer)
-    if (tx.type == TransactionType.transfer && tx.destinationSource != null) {
-      final destSource = sourceBox.get(tx.destinationSource!.id);
-      if (destSource != null) {
-        // Because a transfer added money to the destination, we must subtract it now
-        destSource.balance -= tx.amount;
-        await destSource.save();
-      }
-    }
-
-    // 3. Finally, delete the transaction record
-    await tx.delete();
   }
 
   @override
@@ -69,31 +335,52 @@ class _HistoryScreenState extends State<HistoryScreen> {
           style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
         ),
         centerTitle: true,
+        actions: [
+          IconButton(
+            tooltip: 'Filter',
+            onPressed: _openFilterSheet,
+            icon: Badge(
+              isLabelVisible: _filter.isActive,
+              label: Text('${_filter.activeCount}'),
+              child: const Icon(Icons.filter_list),
+            ),
+          ),
+        ],
       ),
       body: ValueListenableBuilder<Box<Transaction>>(
         valueListenable: Boxes.getTransactions().listenable(),
         builder: (context, box, _) {
           final all = box.values.toList();
           final filtered = all.where((tx) {
-            return tx.createdDate.year == _selectedDate.year &&
-                tx.createdDate.month == _selectedDate.month;
+            final inPeriod =
+                _filter.allTime ||
+                (tx.createdDate.year == _selectedDate.year &&
+                    tx.createdDate.month == _selectedDate.month);
+            return inPeriod && _filter.matches(tx);
           }).toList();
 
           final grouped = _groupTransactions(filtered);
           final keys = grouped.keys.toList();
 
           final totalIncome = filtered
-              .where((e) => e.type == TransactionType.income)
+              .where(
+                (e) =>
+                    e.type == TransactionType.income && e.category.isIncluded,
+              )
               .fold(0.0, (s, e) => s + e.amount);
 
           final totalExpense = filtered
-              .where((e) => e.type == TransactionType.expense)
+              .where(
+                (e) =>
+                    e.type == TransactionType.expense && e.category.isIncluded,
+              )
               .fold(0.0, (s, e) => s + e.amount);
 
           return Column(
             children: [
               _buildMonthHeader(),
               _buildSummaryRow(totalIncome, totalExpense),
+              _buildActiveFilters(),
               Expanded(
                 child: filtered.isEmpty
                     ? _buildEmptyState()
@@ -107,11 +394,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 
   Widget _buildMonthHeader() {
-    final label = DateFormat('MMM yyyy').format(_selectedDate);
+    final label = _filter.allTime
+        ? 'All months'
+        : DateFormat('MMM yyyy').format(_selectedDate);
     return GestureDetector(
       onHorizontalDragEnd: (details) {
-        if (details.primaryVelocity == null) return;
-        
+        if (details.primaryVelocity == null || _filter.allTime) return;
+
         if (details.primaryVelocity! > 0) {
           // Swiped Right -> Previous Month
           _changeMonth(-1);
@@ -126,26 +415,32 @@ class _HistoryScreenState extends State<HistoryScreen> {
           color: Colors.white,
           borderRadius: BorderRadius.circular(15),
           boxShadow: [
-            BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10),
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.03),
+              blurRadius: 10,
+            ),
           ],
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             IconButton(
-              onPressed: () => _changeMonth(-1),
+              onPressed: _filter.allTime ? null : () => _changeMonth(-1),
               icon: const Icon(Icons.chevron_left),
             ),
             Expanded(
               child: Center(
                 child: Text(
                   label,
-                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ),
             IconButton(
-              onPressed: () => _changeMonth(1),
+              onPressed: _filter.allTime ? null : () => _changeMonth(1),
               icon: const Icon(Icons.chevron_right),
             ),
           ],
@@ -175,7 +470,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
           color: Colors.white,
           borderRadius: BorderRadius.circular(20),
           boxShadow: [
-            BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10),
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.03),
+              blurRadius: 10,
+            ),
           ],
         ),
         child: Column(
@@ -264,7 +562,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
           color: Colors.white,
           borderRadius: BorderRadius.circular(18),
           boxShadow: [
-            BoxShadow(color: Colors.black.withValues(alpha: 0.02), blurRadius: 5),
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.02),
+              blurRadius: 5,
+            ),
           ],
         ),
         child: Row(
@@ -318,11 +619,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
                           color: Colors.grey[400],
                         ),
                         Icon(
-                        SourceIcons.icons[tx.destinationSource!.iconIndex],
-                        size: 14,
-                        color: Colors.grey[600],
-                      ),
-                      const SizedBox(width: 4),
+                          SourceIcons.icons[tx.destinationSource!.iconIndex],
+                          size: 14,
+                          color: Colors.grey[600],
+                        ),
+                        const SizedBox(width: 4),
                         Text(
                           tx.destinationSource!.name,
                           style: TextStyle(
@@ -406,11 +707,109 @@ class _HistoryScreenState extends State<HistoryScreen> {
           Icon(Icons.receipt_long_outlined, size: 60, color: Colors.grey[300]),
           const SizedBox(height: 16),
           Text(
-            "No transactions this month",
+            _filter.isActive
+                ? "No transactions match your filters"
+                : "No transactions this month",
             style: TextStyle(color: Colors.grey[400], fontSize: 16),
           ),
         ],
       ),
     );
+  }
+}
+
+/// Owns the filter sheet's controllers and disposes them with the sheet.
+class _ControllerScope extends StatefulWidget {
+  const _ControllerScope({required this.controllers, required this.child});
+
+  final List<TextEditingController> controllers;
+  final Widget child;
+
+  @override
+  State<_ControllerScope> createState() => _ControllerScopeState();
+}
+
+class _ControllerScopeState extends State<_ControllerScope> {
+  @override
+  void dispose() {
+    for (final c in widget.controllers) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// Holds the History screen's filter choices and decides what matches.
+class _TxFilter {
+  TransactionType? type;
+  Set<String> categoryIds = {};
+  Set<String> sourceIds = {};
+  double? minAmount;
+  double? maxAmount;
+  String query = '';
+  bool allTime = false;
+
+  _TxFilter copy() => _TxFilter()
+    ..type = type
+    ..categoryIds = {...categoryIds}
+    ..sourceIds = {...sourceIds}
+    ..minAmount = minAmount
+    ..maxAmount = maxAmount
+    ..query = query
+    ..allTime = allTime;
+
+  void clear() {
+    type = null;
+    categoryIds.clear();
+    sourceIds.clear();
+    minAmount = null;
+    maxAmount = null;
+    query = '';
+    allTime = false;
+  }
+
+  int get activeCount =>
+      (type != null ? 1 : 0) +
+      (categoryIds.isNotEmpty ? 1 : 0) +
+      (sourceIds.isNotEmpty ? 1 : 0) +
+      (minAmount != null || maxAmount != null ? 1 : 0) +
+      (query.isNotEmpty ? 1 : 0) +
+      (allTime ? 1 : 0);
+
+  bool get isActive => activeCount > 0;
+
+  bool matches(Transaction tx) {
+    if (type != null && tx.type != type) return false;
+
+    if (categoryIds.isNotEmpty && !categoryIds.contains(tx.category.id)) {
+      return false;
+    }
+
+    if (sourceIds.isNotEmpty) {
+      final dest = tx.destinationSource;
+      final hit =
+          sourceIds.contains(tx.source.id) ||
+          (dest != null && sourceIds.contains(dest.id));
+      if (!hit) return false;
+    }
+
+    if (minAmount != null && tx.amount < minAmount!) return false;
+    if (maxAmount != null && tx.amount > maxAmount!) return false;
+
+    if (query.isNotEmpty) {
+      final q = query.toLowerCase();
+      final haystack = [
+        tx.note ?? '',
+        tx.category.name,
+        tx.source.name,
+        tx.destinationSource?.name ?? '',
+      ].join(' ').toLowerCase();
+      if (!haystack.contains(q)) return false;
+    }
+
+    return true;
   }
 }

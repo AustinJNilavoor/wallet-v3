@@ -30,7 +30,7 @@ class _AddSourceScreenState extends State<AddSourceScreen> {
   final Uuid _uuid = const Uuid();
 
   bool isIncludedInTotal = true;
-  bool isCreditCard = false;
+  SourceType type = SourceType.normal;
 
   bool get isEditing => widget.editSource != null;
 
@@ -41,11 +41,11 @@ class _AddSourceScreenState extends State<AddSourceScreen> {
       final s = widget.editSource!;
       nameController.text = s.name;
       balanceController.text = s.balance.toString();
-      creditLimitController.text = (s.creditLimit ?? 0).toString();
+      creditLimitController.text = (s.limit ?? 0).toString();
       _selectedIcon.value = s.iconIndex;
       _selectedColor.value = s.colorValue;
       isIncludedInTotal = s.isIncludedInTotal;
-      isCreditCard = s.isCreditCard;
+      type = s.type;
     } else {
       balanceController.text = "0.00";
     }
@@ -66,8 +66,8 @@ class _AddSourceScreenState extends State<AddSourceScreen> {
 
     final name = nameController.text.trim();
     final balance = double.tryParse(balanceController.text.trim()) ?? 0.0;
-    double creditLimit = 0.0;
-    if (isCreditCard) {
+    double limit = 0.0;
+    if (type == SourceType.creditCard || type == SourceType.milestone) {
       final limitValue = double.tryParse(creditLimitController.text.trim());
       if (limitValue == null || limitValue <= 0) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -75,7 +75,7 @@ class _AddSourceScreenState extends State<AddSourceScreen> {
         );
         return;
       }
-      creditLimit = limitValue;
+      limit = limitValue;
     }
     try {
       if (isEditing) {
@@ -85,8 +85,8 @@ class _AddSourceScreenState extends State<AddSourceScreen> {
         s.iconIndex = _selectedIcon.value;
         s.colorValue = _selectedColor.value;
         s.isIncludedInTotal = isIncludedInTotal;
-        s.isCreditCard = isCreditCard;
-        s.creditLimit = creditLimit;
+        s.type = type;
+        s.limit = limit;
         s.lastUpdated = DateTime.now();
         await s.save();
       } else {
@@ -100,8 +100,8 @@ class _AddSourceScreenState extends State<AddSourceScreen> {
           isIncludedInTotal: isIncludedInTotal,
           order: DateTime.now().millisecondsSinceEpoch,
           lastUpdated: DateTime.now(),
-          isCreditCard: isCreditCard,
-          creditLimit: creditLimit,
+          type: type,
+          limit: limit,
           isArchived: false,
           isBalanceHidden: false,
         );
@@ -252,12 +252,34 @@ class _AddSourceScreenState extends State<AddSourceScreen> {
             (v) => setState(() => isIncludedInTotal = v),
           ),
           const Divider(height: 32),
-          _buildSwitchRow(
-            "Credit Card",
-            isCreditCard,
-            (v) => setState(() => isCreditCard = v),
+          DropdownButtonFormField<SourceType>(
+            initialValue: type,
+            decoration: InputDecoration(
+              labelText: "Source Type",
+              filled: true,
+              fillColor: Colors.grey[50],
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: BorderSide.none,
+              ),
+            ),
+            items: SourceType.values.map((sourceType) {
+              return DropdownMenuItem<SourceType>(
+                value: sourceType,
+                child: Text(
+                  sourceType.name[0].toUpperCase() +
+                      sourceType.name.substring(1),
+                ),
+              );
+            }).toList(),
+            onChanged: (value) {
+              if (value != null) {
+                setState(() => type = value);
+              }
+            },
           ),
-          if (isCreditCard) ...[
+          if (type == SourceType.creditCard ||
+              type == SourceType.milestone) ...[
             const SizedBox(height: 16),
             TextFormField(
               controller: creditLimitController,

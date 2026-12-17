@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:intl/intl.dart';
 import 'package:wallet/core/boxes.dart';
+import 'package:wallet/data/models/source.dart';
 import 'package:wallet/data/models/transaction.dart';
 import 'package:wallet/data/models/transaction_type.dart';
 
@@ -22,7 +23,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final sourceBox = Boxes.getSources();
     // Filter for credit cards and sum their absolute balance (since debt is usually negative)
     return sourceBox.values
-        .where((source) => source.isCreditCard)
+        .where((source) => source.type == SourceType.creditCard)
         .fold(0.0, (sum, source) => sum + source.balance.abs());
   }
 
@@ -86,7 +87,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   Widget _buildDebtCard() {
     final totalDebt = _calculateTotalDebt();
     final creditSources = Boxes.getSources().values
-        .where((s) => s.isCreditCard)
+        .where((s) => s.type == SourceType.creditCard)
         .toList();
 
     return Container(
@@ -142,9 +143,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
-                            if (source.creditLimit != null)
+                            if (source.limit != null)
                               Text(
-                                "Limit: ₹${format.format(source.creditLimit)}",
+                                "Limit: ₹${format.format(source.limit)}",
                                 style: const TextStyle(
                                   fontSize: 10,
                                   color: Colors.grey,
@@ -207,7 +208,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
   // 🔥 GRAPH FIXED HERE
   List<FlSpot> _generateTrendData(List<Transaction> txs) {
     final expenses = txs
-        .where((t) => t.type == TransactionType.expense)
+        .where(
+          (t) => t.type == TransactionType.expense && t.category.isIncluded,
+        )
         .toList();
 
     if (expenses.isEmpty) return [const FlSpot(0, 0)];
@@ -245,7 +248,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
   // 📈 LINE CHART
   Widget _buildLineChartCard(List<Transaction> txs) {
     final totalSpend = txs
-        .where((t) => t.type == TransactionType.expense)
+        .where(
+          (t) => t.type == TransactionType.expense && t.category.isIncluded,
+        )
         .fold(0.0, (sum, item) => sum + item.amount);
 
     return Container(
@@ -292,7 +297,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
   // 🥧 PIE
   Widget _buildCategoryPieCard(List<Transaction> txs) {
     final expenseTxs = txs
-        .where((t) => t.type == TransactionType.expense)
+        .where(
+          (t) => t.type == TransactionType.expense && t.category.isIncluded,
+        )
         .toList();
 
     final Map<String, double> map = {};
@@ -348,7 +355,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   Widget _buildIncomeSourceList(List<Transaction> txs) {
     final incomeTxs = txs
-        .where((t) => t.type == TransactionType.income)
+        .where((t) => t.type == TransactionType.income && t.category.isIncluded)
         .toList();
 
     final Map<String, double> map = {};

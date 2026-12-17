@@ -416,8 +416,7 @@ class _SmsListScreenState extends State<SmsListScreen> {
       MaterialPageRoute(
         builder: (_) => InputScreen(
           editTransaction:
-              result.transaction!,
-        ),
+              result.transaction!, isSmsTransaction: true),
       ),
     );
   }
