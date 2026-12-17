@@ -12,9 +12,7 @@ class CategoryManagementScreen extends StatelessWidget {
   Future<void> _openAddCategory(BuildContext context) async {
     await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => const AddCategoryScreen(),
-      ),
+      MaterialPageRoute(builder: (_) => const AddCategoryScreen()),
     );
   }
 
@@ -25,25 +23,16 @@ class CategoryManagementScreen extends StatelessWidget {
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => AddCategoryScreen(
-          editCategory: category,
-        ),
+        builder: (_) => AddCategoryScreen(editCategory: category),
       ),
     );
   }
 
-  Future<void> _reorderCategories(
-    int oldIndex,
-    int newIndex,
-  ) async {
+  Future<void> _reorderCategories(int oldIndex, int newIndex) async {
     final box = Boxes.getCategories();
 
     final categories = box.values.toList()
       ..sort((a, b) => a.order.compareTo(b.order));
-
-    if (newIndex > oldIndex) {
-      newIndex--;
-    }
 
     final category = categories.removeAt(oldIndex);
     categories.insert(newIndex, category);
@@ -86,11 +75,7 @@ class CategoryManagementScreen extends StatelessWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(
-                    Icons.category_outlined,
-                    size: 60,
-                    color: Colors.grey,
-                  ),
+                  Icon(Icons.category_outlined, size: 60, color: Colors.grey),
                   SizedBox(height: 12),
                   Text(
                     'No categories yet',
@@ -118,10 +103,7 @@ class CategoryManagementScreen extends StatelessWidget {
                     ),
                     Text(
                       'Hold and drag to reorder',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Colors.grey[500],
-                      ),
+                      style: TextStyle(fontSize: 12, color: Colors.grey[500]),
                     ),
                   ],
                 ),
@@ -131,14 +113,12 @@ class CategoryManagementScreen extends StatelessWidget {
                 child: ReorderableListView.builder(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
                   itemCount: categories.length,
-                  onReorder: _reorderCategories,
+                  onReorderItem: _reorderCategories,
 
                   itemBuilder: (context, index) {
                     final category = categories[index];
 
-                    final color = Color(
-                      category.colorValue ?? 0xFF2196F3,
-                    );
+                    final color = Color(category.colorValue ?? 0xFF2196F3);
 
                     return Container(
                       key: ValueKey(category.id),
@@ -151,10 +131,7 @@ class CategoryManagementScreen extends StatelessWidget {
                       ),
 
                       child: ListTile(
-                        onTap: () => _openEditCategory(
-                          context,
-                          category,
-                        ),
+                        onTap: () => _openEditCategory(context, category),
 
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 16,

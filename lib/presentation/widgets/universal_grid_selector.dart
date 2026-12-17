@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hive_flutter/hive_flutter.dart';
-import 'package:wallet/data/models/source.dart';
 import 'package:wallet/presentation/widgets/delete_dialog.dart';
 import 'package:wallet/presentation/widgets/selector_item.dart';
 
