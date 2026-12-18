@@ -197,7 +197,7 @@ class _InputScreenState extends State<InputScreen> {
   Widget _sourceSelector({
     required Source? selected,
     required ValueChanged<Source> onSelect,
-    bool enableMoreButton = false,
+    bool enableMoreButton = true,
   }) {
     return UniversalGridSelector<Source>(
       listenable: Boxes.getSources().listenable(),

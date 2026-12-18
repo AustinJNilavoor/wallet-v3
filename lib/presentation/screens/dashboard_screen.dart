@@ -143,7 +143,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
-              borderRadius: BorderRadius.circular(28),
+              borderRadius: BorderRadius.circular(22),
               boxShadow: [
                 BoxShadow(
                   color: scheme.primary.withValues(alpha: 0.28),
@@ -153,7 +153,7 @@ class _DashboardScreenState extends State<DashboardScreen>
               ],
             ),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(28),
+              borderRadius: BorderRadius.circular(22),
               child: Stack(
                 children: [
                   // Soft decorative circles
@@ -207,7 +207,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                           padding: const EdgeInsets.fromLTRB(16, 10, 6, 10),
                           decoration: BoxDecoration(
                             color: onColor.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(18),
+                            borderRadius: BorderRadius.circular(14),
                           ),
                           child: Row(
                             children: [
@@ -378,7 +378,7 @@ class _DashboardScreenState extends State<DashboardScreen>
 
     return BoxDecoration(
       color: scheme.surfaceContainerLowest,
-      borderRadius: BorderRadius.circular(22),
+      borderRadius: BorderRadius.circular(16),
       border: Border.all(color: baseColor.withValues(alpha: 0.22)),
       boxShadow: [
         BoxShadow(
@@ -403,7 +403,7 @@ class _DashboardScreenState extends State<DashboardScreen>
           width: 36,
           decoration: BoxDecoration(
             color: bgColor,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(10),
           ),
           child: Icon(
             SourceIcons.icons[source.iconIndex],
@@ -439,7 +439,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       height: double.infinity,
       decoration: _cardDecoration(baseColor),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(16),
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Column(
@@ -557,7 +557,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       height: double.infinity,
       decoration: _cardDecoration(liquidColor),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(16),
         child: Stack(
           children: [
             Positioned.fill(
@@ -606,7 +606,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                       ),
                       decoration: BoxDecoration(
                         color: glass,
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
                         chipText,

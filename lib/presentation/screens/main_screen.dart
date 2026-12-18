@@ -12,7 +12,19 @@ import 'package:wallet/presentation/screens/settings_screen.dart';
 import 'package:wallet/services/permission_helper.dart';
 
 import 'package:wallet/services/sms_transaction_service.dart';
+class _CenteredInBarFabLocation extends FloatingActionButtonLocation {
+  const _CenteredInBarFabLocation(this.offsetY);
 
+  /// How far to move the FAB down from the bar's top edge.
+  /// Use half of the bar height to center it vertically in the bar.
+  final double offsetY;
+
+  @override
+  Offset getOffset(ScaffoldPrelayoutGeometry geometry) {
+    final base = FloatingActionButtonLocation.centerDocked.getOffset(geometry);
+    return Offset(base.dx, base.dy + offsetY);
+  }
+}
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
 
@@ -405,7 +417,8 @@ class _MainScreenState extends State<MainScreen> {
       }
     }
   }
-
+  static const double _navBarHeight = 64;
+  
   // ===========================================================================
   // BUILD
   // ===========================================================================
@@ -426,6 +439,7 @@ class _MainScreenState extends State<MainScreen> {
           _onTabTapped(0);
         }
       },
+      
 
       child: Scaffold(
         // Page content
@@ -435,49 +449,55 @@ class _MainScreenState extends State<MainScreen> {
           children: _pages,
         ),
 
-        // Bottom navigation: two tabs, a notch for the add button, two tabs.
-        bottomNavigationBar: BottomAppBar(
-          height: 68,
-          padding: EdgeInsets.zero,
-          color: scheme.surface,
-          surfaceTintColor: Colors.transparent,
-          elevation: 8,
-          shadowColor: Colors.black.withValues(alpha: 0.25),
-          shape: const CircularNotchedRectangle(),
-          notchMargin: 8,
-          child: Row(
-            children: [
-              _NavItem(
-                icon: Icons.dashboard_outlined,
-                selectedIcon: Icons.dashboard_rounded,
-                label: 'Dashboard',
-                selected: _currentIndex == 0,
-                onTap: () => _onTabTapped(0),
+              // Floating pill-style bottom navigation.
+        bottomNavigationBar: SafeArea(
+          minimum: const EdgeInsets.only(bottom: 8),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Material(
+              color: scheme.surfaceContainer,
+              elevation: 6,
+              shadowColor: Colors.black.withValues(alpha: 0.3),
+              surfaceTintColor: Colors.transparent,
+              borderRadius: BorderRadius.circular(32),
+              child: SizedBox(
+                height: _navBarHeight,
+                child: Row(
+                  children: [
+                    _NavItem(
+                      icon: Icons.dashboard_rounded,
+                      selectedIcon: Icons.dashboard_rounded,
+                      label: 'Dashboard',
+                      selected: _currentIndex == 0,
+                      onTap: () => _onTabTapped(0),
+                    ),
+                    _NavItem(
+                      icon: Icons.receipt_long_rounded,
+                      selectedIcon: Icons.receipt_long_rounded,
+                      label: 'History',
+                      selected: _currentIndex == 1,
+                      onTap: () => _onTabTapped(1),
+                    ),
+                    // Gap for the add button.
+                    const SizedBox(width: 72),
+                    _NavItem(
+                      icon: Icons.bar_chart_rounded,
+                      selectedIcon: Icons.bar_chart_rounded,
+                      label: 'Reports',
+                      selected: _currentIndex == 2,
+                      onTap: () => _onTabTapped(2),
+                    ),
+                    _NavItem(
+                      icon: Icons.settings_rounded,
+                      selectedIcon: Icons.settings_rounded,
+                      label: 'Settings',
+                      selected: _currentIndex == 3,
+                      onTap: () => _onTabTapped(3),
+                    ),
+                  ],
+                ),
               ),
-              _NavItem(
-                icon: Icons.receipt_long_outlined,
-                selectedIcon: Icons.receipt_long_rounded,
-                label: 'History',
-                selected: _currentIndex == 1,
-                onTap: () => _onTabTapped(1),
-              ),
-              // Space for the docked add button.
-              const SizedBox(width: 72),
-              _NavItem(
-                icon: Icons.bar_chart_outlined,
-                selectedIcon: Icons.bar_chart_rounded,
-                label: 'Reports',
-                selected: _currentIndex == 2,
-                onTap: () => _onTabTapped(2),
-              ),
-              _NavItem(
-                icon: Icons.settings_outlined,
-                selectedIcon: Icons.settings_rounded,
-                label: 'Settings',
-                selected: _currentIndex == 3,
-                onTap: () => _onTabTapped(3),
-              ),
-            ],
+            ),
           ),
         ),
 
@@ -485,12 +505,15 @@ class _MainScreenState extends State<MainScreen> {
         floatingActionButton: FloatingActionButton(
           onPressed: _onAddTransaction,
           tooltip: 'Add transaction',
-          elevation: 4,
+          elevation: 2,
           shape: const CircleBorder(),
-          child: const Icon(Icons.add_rounded, size: 30),
+          child: const Icon(Icons.add_rounded, size: 28),
         ),
 
-        floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
+        // Centered inside the floating bar.
+        floatingActionButtonLocation: const _CenteredInBarFabLocation(
+          _navBarHeight / 3.5,
+        ),
       ),
     );
   }
@@ -522,34 +545,33 @@ class _NavItem extends StatelessWidget {
     return Expanded(
       child: InkResponse(
         onTap: onTap,
-        radius: 36,
+        radius: 32,
+        highlightShape: BoxShape.circle,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             AnimatedContainer(
               duration: const Duration(milliseconds: 250),
               curve: Curves.easeOutCubic,
-              width: selected ? 54 : 34,
-              height: 30,
+              width: selected ? 46 : 28,
+              height: 28,
               decoration: BoxDecoration(
-                color: selected ? scheme.primaryContainer : Colors.transparent,
-                borderRadius: BorderRadius.circular(15),
+                color: selected ? scheme.primary : Colors.transparent,
+                borderRadius: BorderRadius.circular(14),
               ),
               child: Icon(
                 selected ? selectedIcon : icon,
-                size: 22,
-                color: selected
-                    ? scheme.onPrimaryContainer
-                    : scheme.onSurfaceVariant,
+                size: 20,
+                color: selected ? scheme.onPrimary : scheme.onSurfaceVariant,
               ),
             ),
-            const SizedBox(height: 3),
+            const SizedBox(height: 2),
             AnimatedDefaultTextStyle(
               duration: const Duration(milliseconds: 250),
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 10.5,
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
+                color: selected ? scheme.primary : scheme.onSurfaceVariant,
               ),
               child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
