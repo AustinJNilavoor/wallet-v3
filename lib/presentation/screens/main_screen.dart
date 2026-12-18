@@ -44,9 +44,8 @@ class _MainScreenState extends State<MainScreen> {
   /// True when the user explicitly dismissed the SMS dialog.
   ///
   /// This prevents the dialog from appearing again during the
-  /// current app session.
-  ///
-  /// When the application is restarted, this value becomes false again.
+  /// current app session. When the application is restarted, this value
+  /// becomes false again.
   bool _smsDialogDismissed = false;
 
   /// Prevents multiple SMS processing operations at the same time.
@@ -125,57 +124,37 @@ class _MainScreenState extends State<MainScreen> {
   // ===========================================================================
 
   Future<void> _showRecentSmsDialog() async {
-    // -------------------------------------------------------------------------
     // Don't show if the user explicitly dismissed it during this session.
-    // -------------------------------------------------------------------------
-
     if (_smsDialogDismissed) {
       return;
     }
 
-    // -------------------------------------------------------------------------
     // Don't open the same dialog multiple times.
-    // -------------------------------------------------------------------------
-
     if (_isSmsDialogOpen) {
       return;
     }
 
-    // -------------------------------------------------------------------------
     // Only show it on Dashboard.
-    // -------------------------------------------------------------------------
-
     if (_currentIndex != 0) {
       return;
     }
 
-    // -------------------------------------------------------------------------
     // Load latest SMS.
-    // -------------------------------------------------------------------------
-
     final messages = await _getRecentTransactionSms();
 
     if (!mounted) {
       return;
     }
 
-    // -------------------------------------------------------------------------
     // Nothing to show.
-    // -------------------------------------------------------------------------
-
     if (messages.isEmpty) {
       return;
     }
 
     _isSmsDialogOpen = true;
 
-    // -------------------------------------------------------------------------
-    // Show custom dialog.
-    //
     // barrierDismissible is false because we need to know when the user
     // taps outside the modal.
-    // -------------------------------------------------------------------------
-
     final result = await showDialog<String>(
       context: context,
       barrierDismissible: false,
@@ -184,22 +163,15 @@ class _MainScreenState extends State<MainScreen> {
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
 
-          // ---------------------------------------------------------------
           // User tapped outside the modal.
-          // ---------------------------------------------------------------
           onTap: () {
             Navigator.of(dialogContext).pop('dismissed');
           },
 
           child: Center(
             child: GestureDetector(
-              // -------------------------------------------------------------
-              // Consume taps inside the modal.
-              //
-              // Without this, tapping an SMS/card could also trigger the
+              // Consume taps inside the modal so they don't reach the
               // outer GestureDetector.
-              // -------------------------------------------------------------
-
               onTap: () {},
 
               child: Material(
@@ -209,7 +181,6 @@ class _MainScreenState extends State<MainScreen> {
                   messages: messages,
 
                   onSmsSelected: (sms) async {
-
                     await _addSmsAsTransaction(sms, dialogContext);
                   },
 
@@ -226,16 +197,8 @@ class _MainScreenState extends State<MainScreen> {
 
     _isSmsDialogOpen = false;
 
-    // -------------------------------------------------------------------------
-    // User explicitly dismissed the modal.
-    //
-    // This includes:
-    // - tapping outside
-    // - pressing the close button
-    //
+    // User explicitly dismissed the modal (tap outside or close button).
     // It will not appear again until the app is restarted.
-    // -------------------------------------------------------------------------
-
     if (result == 'dismissed') {
       _smsDialogDismissed = true;
     }
@@ -247,45 +210,30 @@ class _MainScreenState extends State<MainScreen> {
 
   Future<List<_RecentSms>> _getRecentTransactionSms() async {
     try {
-      // -----------------------------------------------------------------------
-      // SMS PERMISSION
-      // -----------------------------------------------------------------------
-
+      // SMS permission
       final hasPermission = await PermissionHelper.requestSmsPermission();
 
       if (!hasPermission) {
         return [];
       }
 
-      // -----------------------------------------------------------------------
-      // TRANSACTION BOX
-      // -----------------------------------------------------------------------
-
+      // Transaction box
       final transactionBox = Hive.box<Transaction>('transactions');
 
-      // -----------------------------------------------------------------------
-      // GET HASHES OF SMS THAT HAVE ALREADY BEEN ADDED
-      // -----------------------------------------------------------------------
-
+      // Hashes of SMS that have already been added
       final addedSmsHashes = transactionBox.values
           .map((transaction) => transaction.smsHash)
           .whereType<String>()
           .toSet();
 
-      // -----------------------------------------------------------------------
-      // DATE RANGE
-      // -----------------------------------------------------------------------
-
+      // Date range
       final now = DateTime.now();
 
       final todayStart = DateTime(now.year, now.month, now.day);
 
       final yesterdayStart = todayStart.subtract(const Duration(days: 1));
 
-      // -----------------------------------------------------------------------
-      // READ SMS
-      // -----------------------------------------------------------------------
-
+      // Read SMS
       final smsList = await _smsQuery.querySms(
         kinds: [SmsQueryKind.inbox],
         count: 1000,
@@ -296,27 +244,18 @@ class _MainScreenState extends State<MainScreen> {
 
       final seenIds = <String>{};
 
-      // -----------------------------------------------------------------------
-      // FILTER SMS
-      // -----------------------------------------------------------------------
-
+      // Filter SMS
       for (int index = 0; index < smsList.length; index++) {
         final sms = smsList[index];
 
         final date = sms.date ?? DateTime.now();
 
-        // ---------------------------------------------------------------------
         // Only today and yesterday.
-        // ---------------------------------------------------------------------
-
         if (date.isBefore(yesterdayStart)) {
           continue;
         }
 
-        // ---------------------------------------------------------------------
         // Ignore future SMS.
-        // ---------------------------------------------------------------------
-
         if (date.isAfter(now)) {
           continue;
         }
@@ -325,49 +264,31 @@ class _MainScreenState extends State<MainScreen> {
 
         final sender = (sms.sender ?? 'Unknown').trim();
 
-        // ---------------------------------------------------------------------
         // Ignore empty SMS.
-        // ---------------------------------------------------------------------
-
         if (body.isEmpty) {
           continue;
         }
 
-        // ---------------------------------------------------------------------
         // Generate SMS hash.
-        // ---------------------------------------------------------------------
-
         final smsHash = SmsHashUtil.generate(
           sender: sender,
           body: body,
           date: date,
         );
 
-        // ---------------------------------------------------------------------
-        // IMPORTANT:
-        //
-        // If this SMS was already saved as a transaction, don't show it.
-        // ---------------------------------------------------------------------
-
+        // IMPORTANT: if this SMS was already saved as a transaction,
+        // don't show it.
         if (addedSmsHashes.contains(smsHash)) {
           continue;
         }
 
-        // ---------------------------------------------------------------------
-        // Check whether this SMS is a transaction SMS.
-        //
-        // The keyword/transaction detection remains inside
-        // SmsTransactionService.
-        // ---------------------------------------------------------------------
-
+        // Check whether this SMS is a transaction SMS. The keyword detection
+        // remains inside SmsTransactionService.
         if (!_transactionService.isTransactionSms(body)) {
           continue;
         }
 
-        // ---------------------------------------------------------------------
         // Create unique UI ID.
-        // ---------------------------------------------------------------------
-
         final id = '${sender}_${date.millisecondsSinceEpoch}_$index';
 
         if (seenIds.contains(id)) {
@@ -376,17 +297,10 @@ class _MainScreenState extends State<MainScreen> {
 
         seenIds.add(id);
 
-        // ---------------------------------------------------------------------
-        // Add to result.
-        // ---------------------------------------------------------------------
-
         result.add(_RecentSms(id: id, sender: sender, body: body, date: date));
       }
 
-      // -----------------------------------------------------------------------
       // Newest first.
-      // -----------------------------------------------------------------------
-
       result.sort((a, b) => b.date.compareTo(a.date));
 
       return result;
@@ -405,10 +319,7 @@ class _MainScreenState extends State<MainScreen> {
     _RecentSms sms,
     BuildContext dialogContext,
   ) async {
-    // -------------------------------------------------------------------------
     // Prevent multiple taps.
-    // -------------------------------------------------------------------------
-
     if (_isProcessingSms) {
       return;
     }
@@ -418,20 +329,14 @@ class _MainScreenState extends State<MainScreen> {
     });
 
     try {
-      // -----------------------------------------------------------------------
       // Convert SMS to Transaction.
-      // -----------------------------------------------------------------------
-
       final result = _transactionService.createTransaction(
         sender: sms.sender,
         body: sms.body,
         date: sms.date,
       );
 
-      // -----------------------------------------------------------------------
       // Conversion failed.
-      // -----------------------------------------------------------------------
-
       if (!result.isSuccess) {
         if (!mounted) {
           return;
@@ -448,33 +353,19 @@ class _MainScreenState extends State<MainScreen> {
         return;
       }
 
-      // -----------------------------------------------------------------------
       // Get generated transaction.
-      // -----------------------------------------------------------------------
-
       final transaction = result.transaction!;
 
-      // -----------------------------------------------------------------------
       // Close SMS dialog.
       //
-      // IMPORTANT:
-      // We DO NOT set _smsDialogDismissed here.
-      //
-      // This is a selection, not a dismissal.
-      // Therefore the dialog can appear again after InputScreen.
-      // -----------------------------------------------------------------------
-
+      // IMPORTANT: We DO NOT set _smsDialogDismissed here. This is a
+      // selection, not a dismissal, so the dialog can appear again after
+      // InputScreen.
       if (dialogContext.mounted) {
         Navigator.of(dialogContext).pop('sms_selected');
       }
 
-      // -----------------------------------------------------------------------
-      // Open InputScreen.
-      //
-      // InputScreen is responsible for displaying/editing/saving the
-      // transaction.
-      // -----------------------------------------------------------------------
-
+      // Open InputScreen, which displays/edits/saves the transaction.
       if (!mounted) {
         return;
       }
@@ -487,15 +378,9 @@ class _MainScreenState extends State<MainScreen> {
         ),
       );
 
-      // -----------------------------------------------------------------------
-      // User returned from InputScreen.
-      //
-      // Reload SMS list and show the dialog again.
-      //
-      // The newly saved SMS will now be excluded because its smsHash
-      // is stored in the Transaction.
-      // -----------------------------------------------------------------------
-
+      // User returned from InputScreen. Reload SMS list and show the dialog
+      // again. The newly saved SMS is excluded because its smsHash is stored
+      // in the Transaction.
       if (!mounted) {
         return;
       }
@@ -516,7 +401,6 @@ class _MainScreenState extends State<MainScreen> {
       if (mounted) {
         setState(() {
           _isProcessingSms = false;
-
         });
       }
     }
@@ -528,6 +412,8 @@ class _MainScreenState extends State<MainScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
     return PopScope(
       canPop: _currentIndex == 0,
 
@@ -542,56 +428,133 @@ class _MainScreenState extends State<MainScreen> {
       },
 
       child: Scaffold(
-        // =====================================================================
-        // PAGE CONTENT
-        // =====================================================================
-
+        // Page content
         body: PageView(
           controller: _pageController,
           onPageChanged: _onPageChanged,
           children: _pages,
         ),
 
-        // =====================================================================
-        // BOTTOM NAVIGATION
-        // =====================================================================
-        bottomNavigationBar: BottomNavigationBar(
-          currentIndex: _currentIndex,
-
-          onTap: _onTabTapped,
-
-          type: BottomNavigationBarType.fixed,
-
-          items: const [
-            BottomNavigationBarItem(
-              icon: Icon(Icons.dashboard),
-              label: 'Dashboard',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.receipt_long),
-              label: 'History',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.bar_chart),
-              label: 'Reports',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.settings),
-              label: 'Settings',
-            ),
-          ],
+        // Bottom navigation: two tabs, a notch for the add button, two tabs.
+        bottomNavigationBar: BottomAppBar(
+          height: 68,
+          padding: EdgeInsets.zero,
+          color: scheme.surface,
+          surfaceTintColor: Colors.transparent,
+          elevation: 8,
+          shadowColor: Colors.black.withValues(alpha: 0.25),
+          shape: const CircularNotchedRectangle(),
+          notchMargin: 8,
+          child: Row(
+            children: [
+              _NavItem(
+                icon: Icons.dashboard_outlined,
+                selectedIcon: Icons.dashboard_rounded,
+                label: 'Dashboard',
+                selected: _currentIndex == 0,
+                onTap: () => _onTabTapped(0),
+              ),
+              _NavItem(
+                icon: Icons.receipt_long_outlined,
+                selectedIcon: Icons.receipt_long_rounded,
+                label: 'History',
+                selected: _currentIndex == 1,
+                onTap: () => _onTabTapped(1),
+              ),
+              // Space for the docked add button.
+              const SizedBox(width: 72),
+              _NavItem(
+                icon: Icons.bar_chart_outlined,
+                selectedIcon: Icons.bar_chart_rounded,
+                label: 'Reports',
+                selected: _currentIndex == 2,
+                onTap: () => _onTabTapped(2),
+              ),
+              _NavItem(
+                icon: Icons.settings_outlined,
+                selectedIcon: Icons.settings_rounded,
+                label: 'Settings',
+                selected: _currentIndex == 3,
+                onTap: () => _onTabTapped(3),
+              ),
+            ],
+          ),
         ),
 
-        // =====================================================================
-        // ADD TRANSACTION
-        // =====================================================================
+        // Add transaction
         floatingActionButton: FloatingActionButton(
           onPressed: _onAddTransaction,
-
-          child: const Icon(Icons.add),
+          tooltip: 'Add transaction',
+          elevation: 4,
+          shape: const CircleBorder(),
+          child: const Icon(Icons.add_rounded, size: 30),
         ),
 
         floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
+      ),
+    );
+  }
+}
+
+// =============================================================================
+// NAV ITEM
+// =============================================================================
+
+class _NavItem extends StatelessWidget {
+  final IconData icon;
+  final IconData selectedIcon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _NavItem({
+    required this.icon,
+    required this.selectedIcon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    return Expanded(
+      child: InkResponse(
+        onTap: onTap,
+        radius: 36,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeOutCubic,
+              width: selected ? 54 : 34,
+              height: 30,
+              decoration: BoxDecoration(
+                color: selected ? scheme.primaryContainer : Colors.transparent,
+                borderRadius: BorderRadius.circular(15),
+              ),
+              child: Icon(
+                selected ? selectedIcon : icon,
+                size: 22,
+                color: selected
+                    ? scheme.onPrimaryContainer
+                    : scheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 3),
+            AnimatedDefaultTextStyle(
+              duration: const Duration(milliseconds: 250),
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
+              ),
+              child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -637,26 +600,17 @@ class _RecentSmsDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // -------------------------------------------------------------------------
-    // SCREEN SIZE
-    // -------------------------------------------------------------------------
+    final scheme = Theme.of(context).colorScheme;
 
+    // Screen size
     final screenSize = MediaQuery.sizeOf(context);
 
-    // -------------------------------------------------------------------------
-    // MAXIMUM MODAL SIZE
-    // -------------------------------------------------------------------------
-
+    // Maximum modal size
     const maxDialogWidth = 500.0;
-
     const maxDialogHeight = 650.0;
 
-    // -------------------------------------------------------------------------
-    // DYNAMIC SIZE
-    // -------------------------------------------------------------------------
-
+    // Dynamic size
     final calculatedWidth = screenSize.width * 0.90;
-
     final calculatedHeight = screenSize.height * 0.75;
 
     final dialogWidth = calculatedWidth > maxDialogWidth
@@ -667,176 +621,129 @@ class _RecentSmsDialog extends StatelessWidget {
         ? maxDialogHeight
         : calculatedHeight;
 
-    // -------------------------------------------------------------------------
-    // MODAL
-    // -------------------------------------------------------------------------
-
     return Container(
       width: dialogWidth,
-
       height: dialogHeight,
-
       decoration: BoxDecoration(
-        color: Colors.white,
-
-        borderRadius: BorderRadius.circular(20),
-
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(28),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.20),
-
-            blurRadius: 30,
-
+            color: Colors.black.withValues(alpha: 0.22),
+            blurRadius: 32,
             spreadRadius: 2,
-
-            offset: const Offset(0, 10),
+            offset: const Offset(0, 12),
           ),
         ],
       ),
-
-      child: Column(
-        children: [
-          // ===================================================================
-          // HEADER
-          // ===================================================================
-
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 18, 12, 14),
-
-            child: Row(
-              children: [
-                // -------------------------------------------------------------
-                // SMS ICON
-                // -------------------------------------------------------------
-
-                Container(
-                  width: 44,
-                  height: 44,
-
-                  decoration: BoxDecoration(
-                    color: Colors.blueGrey.withValues(alpha: 0.10),
-
-                    borderRadius: BorderRadius.circular(12),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(28),
+        child: Column(
+          children: [
+            // Header
+            Container(
+              padding: const EdgeInsets.fromLTRB(20, 20, 12, 16),
+              color: scheme.primaryContainer.withValues(alpha: 0.45),
+              child: Row(
+                children: [
+                  Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: scheme.primary,
+                      borderRadius: BorderRadius.circular(15),
+                    ),
+                    child: Icon(
+                      Icons.sms_outlined,
+                      color: scheme.onPrimary,
+                      size: 23,
+                    ),
                   ),
-
-                  child: const Icon(
-                    Icons.sms_outlined,
-
-                    color: Colors.blueGrey,
-
-                    size: 22,
-                  ),
-                ),
-
-                const SizedBox(width: 12),
-
-                // -------------------------------------------------------------
-                // TITLE
-                // -------------------------------------------------------------
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-
-                    children: [
-                      const Text(
-                        'Recent Transactions',
-
-                        style: TextStyle(
-                          fontSize: 18,
-
-                          fontWeight: FontWeight.bold,
-
-                          color: Colors.black87,
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Recent transactions',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                      ),
-
-                      const SizedBox(height: 3),
-
-                      Text(
-                        'Transactions detected from SMS',
-
-                        style: TextStyle(
-                          fontSize: 12,
-
-                          color: Colors.grey.shade600,
+                        const SizedBox(height: 3),
+                        Text(
+                          'Detected from your SMS',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: scheme.onSurfaceVariant,
+                          ),
                         ),
+                      ],
+                    ),
+                  ),
+                  IconButton.filledTonal(
+                    tooltip: 'Close',
+                    onPressed: onClose,
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                  ),
+                ],
+              ),
+            ),
+
+            // Count row
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
+              child: Row(
+                children: [
+                  Text(
+                    '${messages.length} ${messages.length == 1 ? 'message' : 'messages'}',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.onSurface,
+                    ),
+                  ),
+                  const Spacer(),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerHigh,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      'Today and yesterday',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: scheme.onSurfaceVariant,
                       ),
-                    ],
+                    ),
                   ),
-                ),
-
-                // -------------------------------------------------------------
-                // CLOSE
-                // -------------------------------------------------------------
-                IconButton(
-                  tooltip: 'Close',
-
-                  onPressed: onClose,
-
-                  icon: const Icon(Icons.close_rounded),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
 
-          const Divider(height: 1),
-
-          // ===================================================================
-          // SMS COUNT
-          // ===================================================================
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-
-            child: Row(
-              children: [
-                Text(
-                  '${messages.length} transaction SMS',
-
-                  style: TextStyle(
-                    fontSize: 12,
-
-                    fontWeight: FontWeight.w600,
-
-                    color: Colors.grey.shade600,
-                  ),
-                ),
-
-                const Spacer(),
-
-                Text(
-                  'Today & Yesterday',
-
-                  style: TextStyle(fontSize: 11, color: Colors.grey.shade500),
-                ),
-              ],
+            // SMS list
+            Expanded(
+              child: ListView.separated(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+                itemCount: messages.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 10),
+                itemBuilder: (context, index) {
+                  return _SmsDialogCard(
+                    sms: messages[index],
+                    onTap: () {
+                      onSmsSelected(messages[index]);
+                    },
+                  );
+                },
+              ),
             ),
-          ),
-
-          // ===================================================================
-          // SMS LIST
-          // ===================================================================
-          Expanded(
-            child: ListView.separated(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
-
-              itemCount: messages.length,
-
-              separatorBuilder: (_, __) {
-                return const SizedBox(height: 8);
-              },
-
-              itemBuilder: (context, index) {
-                return _SmsDialogCard(
-                  sms: messages[index],
-
-                  onTap: () {
-                    onSmsSelected(messages[index]);
-                  },
-                );
-              },
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -853,17 +760,27 @@ class _SmsDialogCard extends StatelessWidget {
 
   const _SmsDialogCard({required this.sms, required this.onTap});
 
+  /// Pulls an amount like "Rs.1,250.00", "INR 500" or "₹99" out of the SMS
+  /// for display only. The real amount is still parsed by
+  /// SmsTransactionService.
+  String? _extractAmount(String body) {
+    final match = RegExp(
+      r'(?:rs\.?|inr|₹)\s*([\d,]+(?:\.\d+)?)',
+      caseSensitive: false,
+    ).firstMatch(body);
+
+    if (match == null) return null;
+
+    return '₹${match.group(1)}';
+  }
+
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final body = sms.body.toLowerCase();
 
-    // -------------------------------------------------------------------------
-    // Detect income/expense only for UI icon.
-    //
-    // Actual transaction type is still determined by
-    // SmsTransactionService.
-    // -------------------------------------------------------------------------
-
+    // Detect income/expense only for UI icon. The actual transaction type is
+    // still determined by SmsTransactionService.
     final isIncome =
         body.contains('credited') ||
         body.contains('credit') ||
@@ -871,129 +788,128 @@ class _SmsDialogCard extends StatelessWidget {
         body.contains('received');
 
     final icon = isIncome
-        ? Icons.arrow_downward_rounded
-        : Icons.arrow_upward_rounded;
+        ? Icons.south_west_rounded
+        : Icons.north_east_rounded;
 
     final iconColor = isIncome
         ? const Color(0xFF2E7D32)
         : const Color(0xFFD32F2F);
 
+    final amount = _extractAmount(sms.body);
+
     return Material(
       color: Colors.transparent,
-
       child: InkWell(
         onTap: onTap,
-
-        borderRadius: BorderRadius.circular(14),
-
+        borderRadius: BorderRadius.circular(20),
         child: Container(
-          padding: const EdgeInsets.all(12),
-
+          padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: Colors.grey.shade50,
-
-            borderRadius: BorderRadius.circular(14),
-
-            border: Border.all(color: Colors.grey.shade200),
+            color: scheme.surfaceContainerLowest,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: scheme.outlineVariant.withValues(alpha: 0.7),
+            ),
           ),
-
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
-
             children: [
-              // =================================================================
-              // ICON
-              // =================================================================
-
+              // Icon
               Container(
-                width: 42,
-                height: 42,
-
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(
-                  color: iconColor.withValues(alpha: 0.10),
-
-                  borderRadius: BorderRadius.circular(11),
+                  color: iconColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(14),
                 ),
-
-                child: Icon(icon, color: iconColor, size: 20),
+                child: Icon(icon, color: iconColor, size: 21),
               ),
 
-              const SizedBox(width: 11),
+              const SizedBox(width: 12),
 
-              // =================================================================
-              // SMS CONTENT
-              // =================================================================
+              // SMS content
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-
                   children: [
                     Row(
                       children: [
                         Expanded(
                           child: Text(
                             sms.sender,
-
                             maxLines: 1,
-
                             overflow: TextOverflow.ellipsis,
-
                             style: const TextStyle(
-                              fontSize: 14,
-
-                              fontWeight: FontWeight.w600,
-
-                              color: Colors.black87,
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
-
                         const SizedBox(width: 6),
-
                         Text(
                           _formatDate(sms.date),
-
                           style: TextStyle(
-                            fontSize: 10,
-
-                            color: Colors.grey.shade500,
+                            fontSize: 11,
+                            color: scheme.onSurfaceVariant,
                           ),
                         ),
                       ],
                     ),
 
-                    const SizedBox(height: 5),
+                    const SizedBox(height: 6),
 
                     Text(
                       sms.body,
-
                       maxLines: 3,
-
                       overflow: TextOverflow.ellipsis,
-
                       style: TextStyle(
-                        fontSize: 12,
-
-                        height: 1.35,
-
-                        color: Colors.grey.shade700,
+                        fontSize: 12.5,
+                        height: 1.4,
+                        color: scheme.onSurfaceVariant,
                       ),
+                    ),
+
+                    const SizedBox(height: 10),
+
+                    Row(
+                      children: [
+                        if (amount != null)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: iconColor.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                            child: Text(
+                              '${isIncome ? '+' : '-'} $amount',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: iconColor,
+                              ),
+                            ),
+                          ),
+                        const Spacer(),
+                        Text(
+                          'Add',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: scheme.primary,
+                          ),
+                        ),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 18,
+                          color: scheme.primary,
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ),
-
-              const SizedBox(width: 3),
-
-              // =================================================================
-              // ARROW
-              // =================================================================
-              Icon(
-                Icons.chevron_right_rounded,
-
-                size: 20,
-
-                color: Colors.grey.shade400,
               ),
             ],
           ),

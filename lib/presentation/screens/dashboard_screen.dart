@@ -28,6 +28,8 @@ class _DashboardScreenState extends State<DashboardScreen>
   late final AnimationController _waveController;
   final LocalAuthentication _localAuth = LocalAuthentication();
 
+  ColorScheme get _scheme => Theme.of(context).colorScheme;
+
   Future<bool> _authenticateUser() async {
     try {
       return await _localAuth.authenticate(
@@ -80,15 +82,19 @@ class _DashboardScreenState extends State<DashboardScreen>
     return (source.balance / target).clamp(0.0, 1.0).toDouble();
   }
 
+  // ───────────────────────── BUILD ─────────────────────────
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text(
-          "Wallet",
-          style: TextStyle(fontWeight: FontWeight.bold),
+          'Wallet',
+          style: TextStyle(fontWeight: FontWeight.w700),
         ),
         centerTitle: true,
+        elevation: 0,
+        scrolledUnderElevation: 0,
       ),
       body: GestureDetector(
         behavior: HitTestBehavior.translucent,
@@ -99,10 +105,216 @@ class _DashboardScreenState extends State<DashboardScreen>
             });
           }
         },
-        child: ListView(children: [_buildHeader(), _buildSourceList()]),
+        child: ListView(
+          padding: const EdgeInsets.only(bottom: 32),
+          children: [_buildHeader(), _buildSectionHeader(), _buildSourceList()],
+        ),
       ),
     );
   }
+
+  // ───────────────────────── HEADER ─────────────────────────
+
+  Widget _buildHeader() {
+    final scheme = _scheme;
+
+    return ValueListenableBuilder<Box<Source>>(
+      valueListenable: Boxes.getSources().listenable(),
+      builder: (context, box, _) {
+        // Calculations only happen when box updates
+        final sources = box.values.toList();
+        double availableBalance = sources
+            .where((s) => s.isIncludedInTotal)
+            .fold(0, (sum, s) => sum + s.balance);
+        double totalBalance = sources.fold(0, (sum, s) => sum + s.balance);
+
+        final onColor = scheme.onPrimary;
+
+        return RepaintBoundary(
+          child: Container(
+            margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            width: double.infinity,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  scheme.primary,
+                  Color.lerp(scheme.primary, scheme.tertiary, 0.45)!,
+                ],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(28),
+              boxShadow: [
+                BoxShadow(
+                  color: scheme.primary.withValues(alpha: 0.28),
+                  blurRadius: 20,
+                  offset: const Offset(0, 10),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(28),
+              child: Stack(
+                children: [
+                  // Soft decorative circles
+                  Positioned(
+                    right: -40,
+                    top: -50,
+                    child: _circle(160, onColor.withValues(alpha: 0.08)),
+                  ),
+                  Positioned(
+                    right: 40,
+                    bottom: -60,
+                    child: _circle(120, onColor.withValues(alpha: 0.06)),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(22),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.account_balance_wallet_outlined,
+                              size: 18,
+                              color: onColor.withValues(alpha: 0.8),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Available balance',
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: onColor.withValues(alpha: 0.8),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            '₹ ${format.format(availableBalance)}',
+                            style: TextStyle(
+                              fontSize: 34,
+                              fontWeight: FontWeight.w700,
+                              color: onColor,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        Container(
+                          padding: const EdgeInsets.fromLTRB(16, 10, 6, 10),
+                          decoration: BoxDecoration(
+                            color: onColor.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Total balance',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: onColor.withValues(alpha: 0.75),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    AnimatedSwitcher(
+                                      duration: const Duration(
+                                        milliseconds: 220,
+                                      ),
+                                      child: Text(
+                                        _isBalanceVisible
+                                            ? '₹ ${format.format(totalBalance)}'
+                                            : '₹ ••••••••',
+                                        key: ValueKey(_isBalanceVisible),
+                                        style: TextStyle(
+                                          fontSize: 19,
+                                          fontWeight: FontWeight.w600,
+                                          color: onColor,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                icon: Icon(
+                                  _isBalanceVisible
+                                      ? Icons.visibility_off_outlined
+                                      : Icons.visibility_outlined,
+                                  color: onColor.withValues(alpha: 0.85),
+                                ),
+                                onPressed: () async {
+                                  if (_isBalanceVisible) {
+                                    setState(() {
+                                      _isBalanceVisible = false;
+                                    });
+                                    return;
+                                  }
+
+                                  final authenticated =
+                                      await _authenticateUser();
+
+                                  if (!mounted) return;
+
+                                  if (authenticated) {
+                                    setState(() {
+                                      _isBalanceVisible = true;
+                                    });
+                                  }
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _circle(double size, Color color) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+  );
+
+  Widget _buildSectionHeader() {
+    final scheme = _scheme;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(22, 16, 22, 4),
+      child: Row(
+        children: [
+          const Expanded(
+            child: Text(
+              'Your sources',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            ),
+          ),
+          Icon(Icons.touch_app_outlined, size: 15, color: scheme.outline),
+          const SizedBox(width: 4),
+          Text(
+            'Tap to flip, hold to reorder',
+            style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ───────────────────────── CARDS ─────────────────────────
 
   Widget _buildSourceCard(Source source) {
     double usagePercent = 0.0;
@@ -162,14 +374,17 @@ class _DashboardScreenState extends State<DashboardScreen>
   }
 
   BoxDecoration _cardDecoration(Color baseColor) {
+    final scheme = _scheme;
+
     return BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(12),
+      color: scheme.surfaceContainerLowest,
+      borderRadius: BorderRadius.circular(22),
+      border: Border.all(color: baseColor.withValues(alpha: 0.22)),
       boxShadow: [
         BoxShadow(
-          color: baseColor.withValues(alpha: 0.12),
-          blurRadius: 8,
-          offset: const Offset(0, 4),
+          color: baseColor.withValues(alpha: 0.14),
+          blurRadius: 14,
+          offset: const Offset(0, 6),
         ),
       ],
     );
@@ -188,19 +403,20 @@ class _DashboardScreenState extends State<DashboardScreen>
           width: 36,
           decoration: BoxDecoration(
             color: bgColor,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(12),
           ),
           child: Icon(
             SourceIcons.icons[source.iconIndex],
-            size: 18,
+            size: 19,
             color: baseColor,
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: 10),
         Expanded(
           child: Text(
             source.name,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
         ),
@@ -216,33 +432,41 @@ class _DashboardScreenState extends State<DashboardScreen>
     Color bgColor,
     double usagePercent,
   ) {
+    final scheme = _scheme;
+
     return Container(
       key: ValueKey('${source.id}_front'),
       height: double.infinity,
       decoration: _cardDecoration(baseColor),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(22),
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _buildCardTitleRow(source, baseColor, bgColor),
-              const SizedBox(height: 12),
-              Text(
-                source.isBalanceHidden
-                    ? "₹ ••••••••"
-                    : "₹ ${format.format(source.balance.abs())}",
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: _getBalanceColor(source, usagePercent),
+              const Spacer(),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  source.isBalanceHidden
+                      ? '₹ ••••••••'
+                      : '₹ ${format.format(source.balance.abs())}',
+                  style: TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w700,
+                    color: _getBalanceColor(source, usagePercent),
+                  ),
                 ),
               ),
               const SizedBox(height: 4),
               Text(
-                "Last update: ${DateFormat('dd/MM hh:mm a').format(source.lastUpdated)}",
-                style: const TextStyle(fontSize: 10, color: Colors.grey),
+                'Updated ${DateFormat('dd MMM, hh:mm a').format(source.lastUpdated)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 10.5, color: scheme.onSurfaceVariant),
               ),
             ],
           ),
@@ -266,16 +490,16 @@ class _DashboardScreenState extends State<DashboardScreen>
       baseColor: baseColor,
       progress: progress,
       liquidColor: reached ? Colors.green : baseColor,
-      chipText: reached ? "🎉" : "${(progress * 100).toStringAsFixed(0)}%",
+      chipText: reached ? '🎉' : '${(progress * 100).toStringAsFixed(0)}%',
       chipColor: reached ? Colors.green.shade800 : baseColor,
       amountText: source.isBalanceHidden
-          ? "₹ ••••••••"
-          : "₹ ${format.format(source.balance)}",
+          ? '₹ ••••••••'
+          : '₹ ${format.format(source.balance)}',
       subText: source.isBalanceHidden
-          ? "of ₹ ••••"
+          ? 'of ₹ ••••'
           : target > 0
-          ? "of ₹ ${compactFormat.format(target)}"
-          : "No target set",
+          ? 'of ₹ ${compactFormat.format(target)}'
+          : 'No target set',
     );
   }
 
@@ -300,17 +524,17 @@ class _DashboardScreenState extends State<DashboardScreen>
       progress: level,
       liquidColor: liquidColor,
       chipText: hasCredit
-          ? "Credit"
-          : "${(usagePercent * 100).toStringAsFixed(0)}%",
+          ? 'Credit'
+          : '${(usagePercent * 100).toStringAsFixed(0)}%',
       chipColor: liquidColor,
       amountText: source.isBalanceHidden
-          ? "₹ ••••••••"
-          : "₹ ${format.format(source.balance.abs())}",
+          ? '₹ ••••••••'
+          : '₹ ${format.format(source.balance.abs())}',
       subText: source.isBalanceHidden
-          ? "of ₹ •••• limit"
+          ? 'of ₹ •••• limit'
           : limit > 0
-          ? "of ₹ ${compactFormat.format(limit)} limit"
-          : "No limit set",
+          ? 'of ₹ ${compactFormat.format(limit)} limit'
+          : 'No limit set',
     );
   }
 
@@ -325,12 +549,15 @@ class _DashboardScreenState extends State<DashboardScreen>
     required String amountText,
     required String subText,
   }) {
+    final scheme = _scheme;
+    final glass = scheme.surface.withValues(alpha: 0.78);
+
     return Container(
       key: ValueKey('${source.id}_front'),
       height: double.infinity,
       decoration: _cardDecoration(liquidColor),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(22),
         child: Stack(
           children: [
             Positioned.fill(
@@ -364,49 +591,53 @@ class _DashboardScreenState extends State<DashboardScreen>
               ),
             ),
             Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _buildCardTitleRow(
                     source,
                     baseColor,
-                    Colors.white.withValues(alpha: 0.75),
+                    glass,
                     trailing: Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
+                        horizontal: 8,
+                        vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.75),
-                        borderRadius: BorderRadius.circular(8),
+                        color: glass,
+                        borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(
                         chipText,
                         style: TextStyle(
                           fontSize: 11,
-                          fontWeight: FontWeight.bold,
+                          fontWeight: FontWeight.w700,
                           color: chipColor,
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  Text(
-                    amountText,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black87,
+                  const Spacer(),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      amountText,
+                      style: TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w700,
+                        color: scheme.onSurface,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     subText,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w500,
-                      color: Colors.black54,
+                      color: scheme.onSurfaceVariant,
                     ),
                   ),
                 ],
@@ -423,13 +654,37 @@ class _DashboardScreenState extends State<DashboardScreen>
       height: double.infinity,
       key: ValueKey('${source.id}_back'),
       decoration: _cardDecoration(baseColor),
-      padding: const EdgeInsets.all(11),
+      padding: const EdgeInsets.fromLTRB(14, 12, 10, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(source.name, style: const TextStyle(fontSize: 8)),
+          Row(
+            children: [
+              Container(
+                width: 4,
+                height: 14,
+                decoration: BoxDecoration(
+                  color: baseColor,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  source.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const Spacer(),
           _buildSwitchRow(
-            title: "Include in total",
+            title: 'Include in total',
             value: source.isIncludedInTotal,
             onChanged: (v) async {
               source.isIncludedInTotal = v;
@@ -444,7 +699,7 @@ class _DashboardScreenState extends State<DashboardScreen>
             },
           ),
           _buildSwitchRow(
-            title: "Hide balance",
+            title: 'Hide balance',
             value: source.isBalanceHidden,
             onChanged: (v) async {
               // Require fingerprint only when unhiding.
@@ -480,122 +735,16 @@ class _DashboardScreenState extends State<DashboardScreen>
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(title, style: const TextStyle(fontSize: 13)),
+        Text(title, style: const TextStyle(fontSize: 12.5)),
         Transform.scale(
-          scale: 0.65,
+          scale: 0.62,
           child: Switch(value: value, onChanged: onChanged),
         ),
       ],
     );
   }
 
-  Widget _buildHeader() {
-    return ValueListenableBuilder<Box<Source>>(
-      valueListenable: Boxes.getSources().listenable(),
-      builder: (context, box, _) {
-        // Calculations only happen when box updates
-        final sources = box.values.toList();
-        double availableBalance = sources
-            .where((s) => s.isIncludedInTotal)
-            .fold(0, (sum, s) => sum + s.balance);
-        double totalBalance = sources.fold(0, (sum, s) => sum + s.balance);
-
-        return RepaintBoundary(
-          child: Container(
-            margin: const EdgeInsets.all(12),
-            padding: const EdgeInsets.all(20),
-            width: double.infinity,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [Colors.blue.shade600, Colors.blue.shade800],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.1),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  "Available Balance",
-                  style: TextStyle(fontSize: 14, color: Colors.white70),
-                ),
-                Text(
-                  "₹ ${format.format(availableBalance)}",
-                  style: const TextStyle(
-                    fontSize: 26,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                const Divider(color: Colors.white24, height: 1),
-                const SizedBox(height: 10),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          "Total Balance",
-                          style: TextStyle(fontSize: 14, color: Colors.white70),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          _isBalanceVisible
-                              ? "₹ ${format.format(totalBalance)}"
-                              : "₹ ••••••••",
-                          style: const TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w500,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ],
-                    ),
-                    IconButton(
-                      icon: Icon(
-                        _isBalanceVisible
-                            ? Icons.visibility_off
-                            : Icons.visibility,
-                        color: Colors.white70,
-                      ),
-                      onPressed: () async {
-                        if (_isBalanceVisible) {
-                          setState(() {
-                            _isBalanceVisible = false;
-                          });
-                          return;
-                        }
-
-                        final authenticated = await _authenticateUser();
-
-                        if (!mounted) return;
-
-                        if (authenticated) {
-                          setState(() {
-                            _isBalanceVisible = true;
-                          });
-                        }
-                      },
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
+  // ───────────────────────── LIST ─────────────────────────
 
   Widget _buildSourceList() {
     return ValueListenableBuilder<Box<Source>>(
@@ -604,11 +753,38 @@ class _DashboardScreenState extends State<DashboardScreen>
         final sortedSources = box.values.toList()
           ..sort((a, b) => a.order.compareTo(b.order));
 
+        if (sortedSources.isEmpty) {
+          final scheme = _scheme;
+          return Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              children: [
+                Icon(
+                  Icons.account_balance_wallet_outlined,
+                  size: 48,
+                  color: scheme.outline,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'No sources yet',
+                  style: TextStyle(color: scheme.onSurfaceVariant),
+                ),
+              ],
+            ),
+          );
+        }
+
+        const double hPadding = 16;
+        const double spacing = 12;
+        final cardWidth =
+            (MediaQuery.of(context).size.width - hPadding * 2 - spacing) / 2 -
+            0.5;
+
         return Padding(
-          padding: const EdgeInsets.all(12.0),
+          padding: const EdgeInsets.fromLTRB(hPadding, 12, hPadding, 0),
           child: ReorderableWrap(
-            spacing: 12,
-            runSpacing: 12,
+            spacing: spacing,
+            runSpacing: spacing,
             needsLongPressDraggable: true,
             onReorder: (oldIndex, newIndex) {
               HapticFeedback.mediumImpact();
@@ -627,9 +803,9 @@ class _DashboardScreenState extends State<DashboardScreen>
             children: List.generate(sortedSources.length, (index) {
               final source = sortedSources[index];
               return SizedBox(
-                height: 130,
+                height: 136,
                 key: ValueKey(source.id),
-                width: MediaQuery.of(context).size.width / 2 - 20,
+                width: cardWidth,
                 child: _buildSourceCard(source),
               );
             }),

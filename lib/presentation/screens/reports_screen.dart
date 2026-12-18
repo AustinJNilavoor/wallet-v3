@@ -1,13 +1,39 @@
+import 'dart:math' as math;
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:intl/intl.dart';
 import 'package:wallet/core/boxes.dart';
+import 'package:wallet/core/category_icons.dart';
+import 'package:wallet/core/source_icons.dart';
 import 'package:wallet/data/models/source.dart';
 import 'package:wallet/data/models/transaction.dart';
 import 'package:wallet/data/models/transaction_type.dart';
 
 enum ReportFilter { today, week, month, custom }
+
+class _Trend {
+  final List<DateTime> days;
+  final List<FlSpot> spots;
+  const _Trend(this.days, this.spots);
+}
+
+class _CategoryStat {
+  final String name;
+  final Color color;
+  final int iconIndex;
+  double total;
+  _CategoryStat(this.name, this.color, this.iconIndex, this.total);
+}
+
+class _IncomeStat {
+  final String name;
+  final Color color;
+  final int iconIndex;
+  double total;
+  _IncomeStat(this.name, this.color, this.iconIndex, this.total);
+}
 
 class ReportsScreen extends StatefulWidget {
   const ReportsScreen({super.key});
@@ -19,6 +45,16 @@ class ReportsScreen extends StatefulWidget {
 class _ReportsScreenState extends State<ReportsScreen> {
   ReportFilter _selectedFilter = ReportFilter.month;
   final format = NumberFormat('##,##,##0.00');
+  final compact = NumberFormat.compact();
+  int _touchedPie = -1;
+
+  DateTimeRange _customRange = DateTimeRange(
+    start: DateTime.now().subtract(const Duration(days: 30)),
+    end: DateTime.now(),
+  );
+
+  ColorScheme get _scheme => Theme.of(context).colorScheme;
+
   double _calculateTotalDebt() {
     final sourceBox = Boxes.getSources();
     // Filter for credit cards and sum their absolute balance (since debt is usually negative)
@@ -27,27 +63,23 @@ class _ReportsScreenState extends State<ReportsScreen> {
         .fold(0.0, (sum, source) => sum + source.balance.abs());
   }
 
-  DateTimeRange _customRange = DateTimeRange(
-    start: DateTime.now().subtract(const Duration(days: 30)),
-    end: DateTime.now(),
-  );
+  // ───────────────────────── BUILD ─────────────────────────
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.grey[50],
       appBar: AppBar(
         title: const Text(
-          "Reports",
-          style: TextStyle(fontWeight: FontWeight.bold),
+          'Reports',
+          style: TextStyle(fontWeight: FontWeight.w700),
         ),
         centerTitle: true,
         elevation: 0,
+        scrolledUnderElevation: 0,
       ),
       body: Column(
         children: [
-          _buildFilterChips(),
-
+          _buildFilterBar(),
           Expanded(
             child: ValueListenableBuilder<Box<Transaction>>(
               valueListenable: Boxes.getTransactions().listenable(),
@@ -56,25 +88,22 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
                 if (transactions.isEmpty) return _buildEmptyState();
 
-                return SingleChildScrollView(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _buildSectionTitle("Spend Trend"),
-                      _buildLineChartCard(transactions),
-                      const SizedBox(height: 32),
-                      _buildSectionTitle("Category Breakdown"),
-                      _buildCategoryPieCard(transactions),
-                      const SizedBox(height: 32),
-                      _buildSectionTitle("Income Sources"),
-                      _buildIncomeSourceList(transactions),
-                      const SizedBox(height: 32),
-                      _buildSectionTitle("Current Liabilities"),
-                      _buildDebtCard(),
-                      const SizedBox(height: 100),
-                    ],
-                  ),
+                return ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+                  children: [
+                    _buildSummaryRow(transactions),
+                    const SizedBox(height: 16),
+                    _buildLineChartCard(transactions),
+                    const SizedBox(height: 28),
+                    _buildSectionTitle('Category breakdown'),
+                    _buildCategoryCard(transactions),
+                    const SizedBox(height: 28),
+                    _buildSectionTitle('Income sources'),
+                    _buildIncomeSourceList(transactions),
+                    const SizedBox(height: 28),
+                    _buildSectionTitle('Current liabilities'),
+                    _buildDebtCard(),
+                  ],
                 );
               },
             ),
@@ -84,91 +113,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
     );
   }
 
-  Widget _buildDebtCard() {
-    final totalDebt = _calculateTotalDebt();
-    final creditSources = Boxes.getSources().values
-        .where((s) => s.type == SourceType.creditCard)
-        .toList();
+  // ───────────────────────── FILTER (logic unchanged) ─────────────────────────
 
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: _cardDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                "Total Credit Card Debt",
-                style: TextStyle(color: Colors.grey[600]),
-              ),
-              const Icon(Icons.credit_card, color: Colors.redAccent, size: 20),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            "₹${format.format(totalDebt)}",
-            style: const TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-              color: Colors.redAccent,
-            ),
-          ),
-          const SizedBox(height: 16),
-          const Divider(),
-          const SizedBox(height: 8),
-          ...creditSources
-              .map(
-                (source) => Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 4,
-                        height: 24,
-                        decoration: BoxDecoration(
-                          color: Color(source.colorValue),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              source.name,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            if (source.limit != null)
-                              Text(
-                                "Limit: ₹${format.format(source.limit)}",
-                                style: const TextStyle(
-                                  fontSize: 10,
-                                  color: Colors.grey,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      Text(
-                        "₹${format.format(source.balance.abs())}",
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                    ],
-                  ),
-                ),
-              )
-              .toList(),
-        ],
-      ),
-    );
-  }
-
-  // 🔥 FILTER
   List<Transaction> _filterTransactions(List<Transaction> all) {
     final now = DateTime.now();
     DateTime start;
@@ -205,15 +151,190 @@ class _ReportsScreenState extends State<ReportsScreen> {
         .toList();
   }
 
-  // 🔥 GRAPH FIXED HERE
-  List<FlSpot> _generateTrendData(List<Transaction> txs) {
+  // ───────────────────────── FILTER BAR ─────────────────────────
+
+  String _filterLabel(ReportFilter f) {
+    switch (f) {
+      case ReportFilter.today:
+        return 'Today';
+      case ReportFilter.week:
+        return 'Week';
+      case ReportFilter.month:
+        return 'Month';
+      case ReportFilter.custom:
+        if (_selectedFilter == ReportFilter.custom) {
+          final d = DateFormat('d MMM');
+          return '${d.format(_customRange.start)} - ${d.format(_customRange.end)}';
+        }
+        return 'Custom';
+    }
+  }
+
+  Future<void> _onFilterTap(ReportFilter filter) async {
+    if (filter == ReportFilter.custom) {
+      final range = await showDateRangePicker(
+        context: context,
+        firstDate: DateTime(2020),
+        lastDate: DateTime.now(),
+        initialDateRange: _customRange,
+      );
+      if (range != null) {
+        setState(() {
+          _customRange = range;
+          _selectedFilter = filter;
+        });
+      }
+    } else {
+      setState(() => _selectedFilter = filter);
+    }
+  }
+
+  Widget _buildFilterBar() {
+    final scheme = _scheme;
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Row(
+        children: ReportFilter.values.map((filter) {
+          final isSelected = _selectedFilter == filter;
+          return Expanded(
+            // Custom gets more room because it can show a date range.
+            flex: filter == ReportFilter.custom && isSelected ? 3 : 2,
+            child: GestureDetector(
+              onTap: () => _onFilterTap(filter),
+              behavior: HitTestBehavior.opaque,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOut,
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                decoration: BoxDecoration(
+                  color: isSelected ? scheme.primary : Colors.transparent,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  _filterLabel(filter),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                    color: isSelected
+                        ? scheme.onPrimary
+                        : scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  // ───────────────────────── SUMMARY ─────────────────────────
+
+  Widget _buildSummaryRow(List<Transaction> txs) {
+    final spent = txs
+        .where(
+          (t) => t.type == TransactionType.expense && t.category.isIncluded,
+        )
+        .fold(0.0, (sum, t) => sum + t.amount);
+
+    final earned = txs
+        .where((t) => t.type == TransactionType.income && t.category.isIncluded)
+        .fold(0.0, (sum, t) => sum + t.amount);
+
+    return Row(
+      children: [
+        Expanded(
+          child: _statCard(
+            label: 'Income',
+            amount: earned,
+            icon: Icons.south_west_rounded,
+            color: Colors.green,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: _statCard(
+            label: 'Expenses',
+            amount: spent,
+            icon: Icons.north_east_rounded,
+            color: _scheme.error,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _statCard({
+    required String label,
+    required double amount,
+    required IconData icon,
+    required Color color,
+  }) {
+    final scheme = _scheme;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: _cardDecoration(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, size: 16, color: color),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              '₹${format.format(amount)}',
+              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ───────────────────────── TREND ─────────────────────────
+
+  _Trend _generateTrend(List<Transaction> txs) {
     final expenses = txs
         .where(
           (t) => t.type == TransactionType.expense && t.category.isIncluded,
         )
         .toList();
 
-    if (expenses.isEmpty) return [const FlSpot(0, 0)];
+    if (expenses.isEmpty) {
+      return _Trend([DateTime.now()], const [FlSpot(0, 0)]);
+    }
 
     // Group by full date
     final Map<DateTime, double> daily = {};
@@ -230,59 +351,240 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
     final sortedDates = daily.keys.toList()..sort();
 
-    // 🔥 Fill missing days (VERY IMPORTANT)
+    // Fill missing days so the line reflects real time gaps
     final start = sortedDates.first;
     final end = sortedDates.last;
 
     final List<DateTime> allDays = [];
     for (int i = 0; i <= end.difference(start).inDays; i++) {
-      allDays.add(start.add(Duration(days: i)));
+      allDays.add(DateTime(start.year, start.month, start.day + i));
     }
 
-    return List.generate(allDays.length, (index) {
-      final date = allDays[index];
-      return FlSpot(index.toDouble(), daily[date] ?? 0);
+    final spots = List.generate(allDays.length, (index) {
+      return FlSpot(index.toDouble(), daily[allDays[index]] ?? 0);
     });
+
+    return _Trend(allDays, spots);
   }
 
-  // 📈 LINE CHART
   Widget _buildLineChartCard(List<Transaction> txs) {
+    final scheme = _scheme;
+    final trend = _generateTrend(txs);
+
     final totalSpend = txs
         .where(
           (t) => t.type == TransactionType.expense && t.category.isIncluded,
         )
         .fold(0.0, (sum, item) => sum + item.amount);
 
+    final dayCount = math.max(trend.days.length, 1);
+    final avgPerDay = totalSpend / dayCount;
+
+    final peak = trend.spots.map((s) => s.y).fold(0.0, math.max);
+    final maxY = peak == 0 ? 100.0 : peak * 1.25;
+    final xInterval = math.max(1, (trend.spots.length / 4).ceil()).toDouble();
+
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 14),
       decoration: _cardDecoration(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text("Total Spending", style: TextStyle(color: Colors.grey[600])),
-          Text(
-            "₹${format.format(totalSpend)}",
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Total spending',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        '₹${format.format(totalSpend)}',
+                        style: const TextStyle(
+                          fontSize: 28,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: scheme.primary.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  'Avg ₹${compact.format(avgPerDay)}/day',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: scheme.primary,
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 24),
           SizedBox(
-            height: 180,
+            height: 200,
             child: LineChart(
               LineChartData(
+                minX: 0,
+                maxX: math.max(trend.spots.length - 1, 1).toDouble(),
                 minY: 0,
-                gridData: FlGridData(show: true),
-                titlesData: const FlTitlesData(show: false),
+                maxY: maxY,
                 borderData: FlBorderData(show: false),
+                gridData: FlGridData(
+                  show: true,
+                  drawVerticalLine: false,
+                  horizontalInterval: maxY / 4,
+                  getDrawingHorizontalLine: (_) => FlLine(
+                    color: scheme.outlineVariant.withValues(alpha: 0.5),
+                    strokeWidth: 1,
+                    dashArray: [4, 4],
+                  ),
+                ),
+                titlesData: FlTitlesData(
+                  topTitles: const AxisTitles(
+                    sideTitles: SideTitles(showTitles: false),
+                  ),
+                  rightTitles: const AxisTitles(
+                    sideTitles: SideTitles(showTitles: false),
+                  ),
+                  leftTitles: AxisTitles(
+                    sideTitles: SideTitles(
+                      showTitles: true,
+                      reservedSize: 42,
+                      interval: maxY / 4,
+                      getTitlesWidget: (value, meta) {
+                        if (value == meta.max) return const SizedBox.shrink();
+                        return SideTitleWidget(
+                          meta: meta,
+                          child: Text(
+                            compact.format(value),
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  bottomTitles: AxisTitles(
+                    sideTitles: SideTitles(
+                      showTitles: true,
+                      reservedSize: 28,
+                      interval: xInterval,
+                      getTitlesWidget: (value, meta) {
+                        final i = value.toInt();
+                        if (value != i.toDouble() ||
+                            i < 0 ||
+                            i >= trend.days.length) {
+                          return const SizedBox.shrink();
+                        }
+                        return SideTitleWidget(
+                          meta: meta,
+                          child: Text(
+                            DateFormat('d MMM').format(trend.days[i]),
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+                lineTouchData: LineTouchData(
+                  handleBuiltInTouches: true,
+                  getTouchedSpotIndicator: (barData, indexes) {
+                    return indexes.map((i) {
+                      return TouchedSpotIndicatorData(
+                        FlLine(
+                          color: scheme.primary.withValues(alpha: 0.4),
+                          strokeWidth: 1.5,
+                          dashArray: [4, 4],
+                        ),
+                        FlDotData(
+                          show: true,
+                          getDotPainter: (spot, percent, bar, index) =>
+                              FlDotCirclePainter(
+                                radius: 5,
+                                color: scheme.surface,
+                                strokeWidth: 3,
+                                strokeColor: scheme.primary,
+                              ),
+                        ),
+                      );
+                    }).toList();
+                  },
+                  touchTooltipData: LineTouchTooltipData(
+                    getTooltipColor: (_) => scheme.inverseSurface,
+                    tooltipBorderRadius: BorderRadius.circular(12),
+                    getTooltipItems: (touched) {
+                      return touched.map((s) {
+                        final i = s.x.toInt().clamp(0, trend.days.length - 1);
+                        return LineTooltipItem(
+                          '${DateFormat('EEE, d MMM').format(trend.days[i])}\n',
+                          TextStyle(
+                            color: scheme.onInverseSurface.withValues(
+                              alpha: 0.7,
+                            ),
+                            fontSize: 11,
+                          ),
+                          children: [
+                            TextSpan(
+                              text: '₹${format.format(s.y)}',
+                              style: TextStyle(
+                                color: scheme.onInverseSurface,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        );
+                      }).toList();
+                    },
+                  ),
+                ),
                 lineBarsData: [
                   LineChartBarData(
-                    spots: _generateTrendData(txs),
+                    spots: trend.spots,
                     isCurved: true,
-                    color: Colors.blueAccent,
-                    barWidth: 3,
-                    dotData: const FlDotData(show: true),
+                    curveSmoothness: 0.25,
+                    preventCurveOverShooting: true,
+                    color: scheme.primary,
+                    barWidth: 3.5,
+                    isStrokeCapRound: true,
+                    dotData: FlDotData(show: trend.spots.length < 3),
                     belowBarData: BarAreaData(
                       show: true,
-                      color: Colors.blueAccent.withValues(alpha: 0.1),
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          scheme.primary.withValues(alpha: 0.28),
+                          scheme.primary.withValues(alpha: 0.0),
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -294,166 +596,529 @@ class _ReportsScreenState extends State<ReportsScreen> {
     );
   }
 
-  // 🥧 PIE
-  Widget _buildCategoryPieCard(List<Transaction> txs) {
+  // ───────────────────────── CATEGORY BREAKDOWN ─────────────────────────
+
+  Widget _buildCategoryCard(List<Transaction> txs) {
+    final scheme = _scheme;
+
     final expenseTxs = txs
         .where(
           (t) => t.type == TransactionType.expense && t.category.isIncluded,
         )
         .toList();
 
-    final Map<String, double> map = {};
-    final Map<String, Color> colors = {};
+    final Map<String, _CategoryStat> map = {};
 
     for (var tx in expenseTxs) {
-      map.update(
+      final stat = map.putIfAbsent(
         tx.category.name,
-        (v) => v + tx.amount,
-        ifAbsent: () => tx.amount,
+        () => _CategoryStat(
+          tx.category.name,
+          Color(tx.category.colorValue ?? Colors.blue.toARGB32()),
+          tx.category.iconIndex,
+          0,
+        ),
       );
-
-      colors.putIfAbsent(
-        tx.category.name,
-        () => Color(tx.category.colorValue ?? Colors.blue.toARGB32()),
-      );
+      stat.total += tx.amount;
     }
+
+    final stats = map.values.toList()
+      ..sort((a, b) => b.total.compareTo(a.total));
+    final total = stats.fold(0.0, (sum, s) => sum + s.total);
+
+    if (stats.isEmpty) {
+      return _messageCard('No expenses in this period');
+    }
+
+    final touched = _touchedPie >= 0 && _touchedPie < stats.length
+        ? stats[_touchedPie]
+        : null;
 
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: _cardDecoration(),
-      child: Row(
+      child: Column(
         children: [
           SizedBox(
-            width: 120,
-            height: 120,
-            child: PieChart(
-              PieChartData(
-                sections: map.entries
-                    .map(
-                      (e) => PieChartSectionData(
-                        value: e.value,
-                        color: colors[e.key],
-                        title: '',
+            height: 190,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                PieChart(
+                  PieChartData(
+                    sectionsSpace: 3,
+                    centerSpaceRadius: 64,
+                    pieTouchData: PieTouchData(
+                      touchCallback: (event, response) {
+                        final idx =
+                            response?.touchedSection?.touchedSectionIndex ?? -1;
+                        final next = event.isInterestedForInteractions
+                            ? idx
+                            : -1;
+                        if (next != _touchedPie) {
+                          setState(() => _touchedPie = next);
+                        }
+                      },
+                    ),
+                    sections: [
+                      for (int i = 0; i < stats.length; i++)
+                        PieChartSectionData(
+                          value: stats[i].total,
+                          color: stats[i].color,
+                          radius: i == _touchedPie ? 30 : 24,
+                          showTitle: false,
+                        ),
+                    ],
+                  ),
+                ),
+                SizedBox(
+                  width: 110,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        touched?.name ?? 'Total',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: scheme.onSurfaceVariant,
+                        ),
                       ),
-                    )
-                    .toList(),
-              ),
+                      const SizedBox(height: 2),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '₹${compact.format(touched?.total ?? total)}',
+                          style: const TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      if (touched != null && total > 0)
+                        Text(
+                          '${(touched.total / total * 100).toStringAsFixed(1)}%',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: touched.color,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(width: 20),
-          Expanded(
-            child: Column(
-              children: map.entries
-                  .map((e) => _legend(e.key, e.value, colors[e.key]!))
-                  .toList(),
-            ),
-          ),
+          const SizedBox(height: 20),
+          for (int i = 0; i < stats.length; i++) ...[
+            _categoryRow(stats[i], total),
+            if (i != stats.length - 1) const SizedBox(height: 14),
+          ],
         ],
       ),
     );
   }
 
+  Widget _categoryRow(_CategoryStat s, double total) {
+    final scheme = _scheme;
+    final share = total == 0 ? 0.0 : s.total / total;
+
+    return Row(
+      children: [
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: s.color.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(CategoryIcons.icons[s.iconIndex], color: s.color, size: 20),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      s.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    '₹${format.format(s.total)}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 7),
+              Row(
+                children: [
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween(begin: 0, end: share),
+                        duration: const Duration(milliseconds: 600),
+                        curve: Curves.easeOutCubic,
+                        builder: (context, v, _) => LinearProgressIndicator(
+                          value: v,
+                          minHeight: 6,
+                          color: s.color,
+                          backgroundColor: s.color.withValues(alpha: 0.12),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  SizedBox(
+                    width: 38,
+                    child: Text(
+                      '${(share * 100).toStringAsFixed(0)}%',
+                      textAlign: TextAlign.end,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ───────────────────────── INCOME ─────────────────────────
+
   Widget _buildIncomeSourceList(List<Transaction> txs) {
+    final scheme = _scheme;
+
     final incomeTxs = txs
         .where((t) => t.type == TransactionType.income && t.category.isIncluded)
         .toList();
 
-    final Map<String, double> map = {};
+    final Map<String, _IncomeStat> map = {};
 
     for (var tx in incomeTxs) {
-      map.update(
+      final stat = map.putIfAbsent(
         tx.source.name,
-        (v) => v + tx.amount,
-        ifAbsent: () => tx.amount,
+        () => _IncomeStat(
+          tx.source.name,
+          Color(tx.source.colorValue),
+          tx.source.iconIndex,
+          0,
+        ),
       );
+      stat.total += tx.amount;
     }
 
-    return Column(
-      children: map.entries
-          .map(
-            (e) => Container(
-              margin: const EdgeInsets.only(bottom: 10),
-              padding: const EdgeInsets.all(14),
-              decoration: _cardDecoration(),
+    final stats = map.values.toList()
+      ..sort((a, b) => b.total.compareTo(a.total));
+
+    if (stats.isEmpty) {
+      return _messageCard('No income in this period');
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      decoration: _cardDecoration(),
+      child: Column(
+        children: [
+          for (int i = 0; i < stats.length; i++) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
               child: Row(
                 children: [
-                  const Icon(Icons.circle, size: 10, color: Colors.green),
-                  const SizedBox(width: 10),
-                  Text(e.key),
-                  const Spacer(),
-                  Text("₹${format.format(e.value)}"),
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: stats[i].color.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      SourceIcons.icons[stats[i].iconIndex],
+                      color: stats[i].color,
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      stats[i].name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    '+ ₹${format.format(stats[i].total)}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                      color: Colors.green,
+                    ),
+                  ),
                 ],
               ),
             ),
-          )
-          .toList(),
+            if (i != stats.length - 1)
+              Divider(
+                height: 1,
+                indent: 68,
+                endIndent: 16,
+                color: scheme.outlineVariant.withValues(alpha: 0.5),
+              ),
+          ],
+        ],
+      ),
     );
   }
 
-  // UI helpers
+  // ───────────────────────── DEBT ─────────────────────────
+
+  Widget _buildDebtCard() {
+    final scheme = _scheme;
+    final totalDebt = _calculateTotalDebt();
+    final creditSources = Boxes.getSources().values
+        .where((s) => s.type == SourceType.creditCard)
+        .toList();
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: _cardDecoration(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: scheme.error.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(Icons.credit_card_rounded, color: scheme.error),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Total credit card debt',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        '₹${format.format(totalDebt)}',
+                        style: TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w700,
+                          color: scheme.error,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (creditSources.isNotEmpty) ...[
+            const SizedBox(height: 18),
+            Divider(
+              height: 1,
+              color: scheme.outlineVariant.withValues(alpha: 0.5),
+            ),
+            const SizedBox(height: 16),
+            for (int i = 0; i < creditSources.length; i++) ...[
+              _creditRow(creditSources[i]),
+              if (i != creditSources.length - 1) const SizedBox(height: 16),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _creditRow(Source source) {
+    final scheme = _scheme;
+    final color = Color(source.colorValue);
+    final limit = source.limit;
+    final used = source.balance.abs();
+    final double? utilization = (limit != null && limit > 0)
+        ? (used / limit).clamp(0.0, 1.0).toDouble()
+        : null;
+
+    // Warn colours as the card fills up.
+    final barColor = utilization == null
+        ? color
+        : utilization > 0.8
+        ? scheme.error
+        : utilization > 0.5
+        ? Colors.orange
+        : color;
+
+    return Column(
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 4,
+              height: 30,
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    source.name,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 14,
+                    ),
+                  ),
+                  if (limit != null)
+                    Text(
+                      'Limit ₹${format.format(limit)}',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Text(
+              '₹${format.format(used)}',
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+            ),
+          ],
+        ),
+        if (utilization != null) ...[
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0, end: utilization),
+                    duration: const Duration(milliseconds: 600),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, v, _) => LinearProgressIndicator(
+                      value: v,
+                      minHeight: 6,
+                      color: barColor,
+                      backgroundColor: barColor.withValues(alpha: 0.12),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                '${(utilization * 100).toStringAsFixed(0)}% used',
+                style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  // ───────────────────────── UI HELPERS ─────────────────────────
+
   BoxDecoration _cardDecoration() => BoxDecoration(
-    color: Colors.white,
-    borderRadius: BorderRadius.circular(20),
+    color: _scheme.surfaceContainerLowest,
+    borderRadius: BorderRadius.circular(24),
+    border: Border.all(color: _scheme.outlineVariant.withValues(alpha: 0.6)),
   );
 
   Widget _buildSectionTitle(String t) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.only(left: 4, bottom: 12),
     child: Text(
       t,
-      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
     ),
   );
 
-  Widget _legend(String l, double v, Color c) => Row(
-    children: [
-      Container(width: 8, height: 8, color: c),
-      const SizedBox(width: 6),
-      Expanded(child: Text(l)),
-      Text("₹${format.format(v)}"),
-    ],
+  Widget _messageCard(String text) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 20),
+    decoration: _cardDecoration(),
+    child: Text(
+      text,
+      textAlign: TextAlign.center,
+      style: TextStyle(color: _scheme.onSurfaceVariant),
+    ),
   );
 
-  Widget _buildEmptyState() => const Center(child: Text("No data"));
+  Widget _buildEmptyState() {
+    final scheme = _scheme;
 
-  // --- 🎨 UI: Filter Row ---
-  Widget _buildFilterChips() {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: ReportFilter.values.map((filter) {
-          final isSelected = _selectedFilter == filter;
-          return Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: ChoiceChip(
-              label: Text(
-                filter.name.toUpperCase(),
-                style: TextStyle(
-                  fontSize: 12,
-                  color: isSelected ? Colors.white : Colors.black87,
-                ),
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 88,
+              height: 88,
+              decoration: BoxDecoration(
+                color: scheme.primaryContainer.withValues(alpha: 0.6),
+                shape: BoxShape.circle,
               ),
-              selected: isSelected,
-              selectedColor: Colors.blueAccent,
-              onSelected: (val) async {
-                if (filter == ReportFilter.custom) {
-                  final range = await showDateRangePicker(
-                    context: context,
-                    firstDate: DateTime(2020),
-                    lastDate: DateTime.now(),
-                  );
-                  if (range != null) {
-                    setState(() {
-                      _customRange = range;
-                      _selectedFilter = filter;
-                    });
-                  }
-                } else {
-                  setState(() => _selectedFilter = filter);
-                }
-              },
+              child: Icon(
+                Icons.insert_chart_outlined_rounded,
+                size: 40,
+                color: scheme.primary,
+              ),
             ),
-          );
-        }).toList(),
+            const SizedBox(height: 18),
+            const Text(
+              'No transactions in this period',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Try another date range to see your reports.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: scheme.onSurfaceVariant),
+            ),
+          ],
+        ),
       ),
     );
   }
