@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_sms_inbox/flutter_sms_inbox.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -12,19 +14,26 @@ import 'package:wallet/presentation/screens/settings_screen.dart';
 import 'package:wallet/services/permission_helper.dart';
 
 import 'package:wallet/services/sms_transaction_service.dart';
+
 class _CenteredInBarFabLocation extends FloatingActionButtonLocation {
   const _CenteredInBarFabLocation(this.offsetY);
 
   /// How far to move the FAB down from the bar's top edge.
-  /// Use half of the bar height to center it vertically in the bar.
   final double offsetY;
 
   @override
   Offset getOffset(ScaffoldPrelayoutGeometry geometry) {
-    final base = FloatingActionButtonLocation.centerDocked.getOffset(geometry);
-    return Offset(base.dx, base.dy + offsetY);
+    final fab = geometry.floatingActionButtonSize;
+
+    final x = (geometry.scaffoldSize.width - fab.width) / 2;
+    final y = geometry.contentBottom - fab.height / 2 + offsetY;
+    final maxY = geometry.scaffoldSize.height - fab.height;
+
+    // snackBarSize is deliberately not used, so the FAB stays put.
+    return Offset(x, y > maxY ? maxY : y);
   }
 }
+
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
 
@@ -417,8 +426,9 @@ class _MainScreenState extends State<MainScreen> {
       }
     }
   }
+
   static const double _navBarHeight = 64;
-  
+
   // ===========================================================================
   // BUILD
   // ===========================================================================
@@ -439,9 +449,10 @@ class _MainScreenState extends State<MainScreen> {
           _onTabTapped(0);
         }
       },
-      
 
       child: Scaffold(
+        extendBody: true, // <-- add this
+        backgroundColor: Colors.transparent,
         // Page content
         body: PageView(
           controller: _pageController,
@@ -449,56 +460,77 @@ class _MainScreenState extends State<MainScreen> {
           children: _pages,
         ),
 
-              // Floating pill-style bottom navigation.
-        bottomNavigationBar: SafeArea(
-          minimum: const EdgeInsets.only(bottom: 8),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Material(
-              color: scheme.surfaceContainer,
-              elevation: 6,
-              shadowColor: Colors.black.withValues(alpha: 0.3),
-              surfaceTintColor: Colors.transparent,
-              borderRadius: BorderRadius.circular(32),
-              child: SizedBox(
-                height: _navBarHeight,
-                child: Row(
-                  children: [
-                    _NavItem(
-                      icon: Icons.dashboard_rounded,
-                      selectedIcon: Icons.dashboard_rounded,
-                      label: 'Dashboard',
-                      selected: _currentIndex == 0,
-                      onTap: () => _onTabTapped(0),
-                    ),
-                    _NavItem(
-                      icon: Icons.receipt_long_rounded,
-                      selectedIcon: Icons.receipt_long_rounded,
-                      label: 'History',
-                      selected: _currentIndex == 1,
-                      onTap: () => _onTabTapped(1),
-                    ),
-                    // Gap for the add button.
-                    const SizedBox(width: 72),
-                    _NavItem(
-                      icon: Icons.bar_chart_rounded,
-                      selectedIcon: Icons.bar_chart_rounded,
-                      label: 'Reports',
-                      selected: _currentIndex == 2,
-                      onTap: () => _onTabTapped(2),
-                    ),
-                    _NavItem(
-                      icon: Icons.settings_rounded,
-                      selectedIcon: Icons.settings_rounded,
-                      label: 'Settings',
-                      selected: _currentIndex == 3,
-                      onTap: () => _onTabTapped(3),
-                    ),
-                  ],
+        // Floating pill-style bottom navigation.
+        // Floating pill-style bottom navigation.
+        bottomNavigationBar: Stack(
+          children: [
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              top: _navBarHeight / 2,
+              child: ClipRect(
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 1.5, sigmaY: 1.5),
+                  child: ColoredBox(
+                    color: Theme.of(
+                      context,
+                    ).scaffoldBackgroundColor.withValues(alpha: 0.2),
+                  ),
                 ),
               ),
             ),
-          ),
+            SafeArea(
+              minimum: const EdgeInsets.only(bottom: 2),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Material(
+                  color: Theme.of(context).scaffoldBackgroundColor,
+                  elevation: 6,
+                  shadowColor: Colors.black.withValues(alpha: 0.3),
+                  surfaceTintColor: Colors.transparent,
+                  borderRadius: BorderRadius.circular(32),
+                  child: SizedBox(
+                    height: _navBarHeight,
+                    child: Row(
+                      children: [
+                        _NavItem(
+                          icon: Icons.dashboard_rounded,
+                          selectedIcon: Icons.dashboard_rounded,
+                          label: 'Dashboard',
+                          selected: _currentIndex == 0,
+                          onTap: () => _onTabTapped(0),
+                        ),
+                        _NavItem(
+                          icon: Icons.receipt_long_rounded,
+                          selectedIcon: Icons.receipt_long_rounded,
+                          label: 'History',
+                          selected: _currentIndex == 1,
+                          onTap: () => _onTabTapped(1),
+                        ),
+                        // Gap for the add button.
+                        const SizedBox(width: 72),
+                        _NavItem(
+                          icon: Icons.bar_chart_rounded,
+                          selectedIcon: Icons.bar_chart_rounded,
+                          label: 'Reports',
+                          selected: _currentIndex == 2,
+                          onTap: () => _onTabTapped(2),
+                        ),
+                        _NavItem(
+                          icon: Icons.settings_rounded,
+                          selectedIcon: Icons.settings_rounded,
+                          label: 'Settings',
+                          selected: _currentIndex == 3,
+                          onTap: () => _onTabTapped(3),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
 
         // Add transaction
@@ -809,9 +841,7 @@ class _SmsDialogCard extends StatelessWidget {
         body.contains('deposited') ||
         body.contains('received');
 
-    final icon = isIncome
-        ? Icons.south_west_rounded
-        : Icons.north_east_rounded;
+    final icon = isIncome ? Icons.south_west_rounded : Icons.north_east_rounded;
 
     final iconColor = isIncome
         ? const Color(0xFF2E7D32)
