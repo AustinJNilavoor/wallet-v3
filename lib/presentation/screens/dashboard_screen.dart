@@ -30,6 +30,11 @@ class _DashboardScreenState extends State<DashboardScreen>
 
   ColorScheme get _scheme => Theme.of(context).colorScheme;
 
+  /// A card is masked only if the user chose to hide it AND the total
+  /// balance is not currently revealed. Nothing is written to Hive.
+  bool _isHidden(Source source) =>
+      source.isBalanceHidden && !_isBalanceVisible;
+
   Future<bool> _authenticateUser() async {
     try {
       return await _localAuth.authenticate(
@@ -107,7 +112,12 @@ class _DashboardScreenState extends State<DashboardScreen>
         },
         child: ListView(
           padding: const EdgeInsets.only(bottom: 32),
-          children: [_buildHeader(), _buildSectionHeader(), _buildSourceList()],
+          children: [
+            _buildHeader(),
+            _buildSectionHeader(),
+            _buildSourceList(),
+            SizedBox(height: 60),
+          ],
         ),
       ),
     );
@@ -227,6 +237,19 @@ class _DashboardScreenState extends State<DashboardScreen>
                                       duration: const Duration(
                                         milliseconds: 220,
                                       ),
+                                      // Keep old and new text pinned to the
+                                      // left while they cross-fade.
+                                      layoutBuilder:
+                                          (currentChild, previousChildren) {
+                                            return Stack(
+                                              alignment: Alignment.centerLeft,
+                                              children: [
+                                                ...previousChildren,
+                                                if (currentChild != null)
+                                                  currentChild,
+                                              ],
+                                            );
+                                          },
                                       child: Text(
                                         _isBalanceVisible
                                             ? '₹ ${format.format(totalBalance)}'
@@ -451,7 +474,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  source.isBalanceHidden
+                  _isHidden(source)
                       ? '₹ ••••••••'
                       : '₹ ${format.format(source.balance.abs())}',
                   style: TextStyle(
@@ -466,7 +489,10 @@ class _DashboardScreenState extends State<DashboardScreen>
                 'Updated ${DateFormat('dd MMM, hh:mm a').format(source.lastUpdated)}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 10.5, color: scheme.onSurfaceVariant),
+                style: TextStyle(
+                  fontSize: 10.5,
+                  color: scheme.onSurfaceVariant,
+                ),
               ),
             ],
           ),
@@ -484,6 +510,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     final progress = _milestoneProgress(source);
     final target = source.limit ?? 0;
     final reached = progress >= 1.0;
+    final hidden = _isHidden(source);
 
     return _buildLiquidCard(
       source: source,
@@ -492,10 +519,8 @@ class _DashboardScreenState extends State<DashboardScreen>
       liquidColor: reached ? Colors.green : baseColor,
       chipText: reached ? '🎉' : '${(progress * 100).toStringAsFixed(0)}%',
       chipColor: reached ? Colors.green.shade800 : baseColor,
-      amountText: source.isBalanceHidden
-          ? '₹ ••••••••'
-          : '₹ ${format.format(source.balance)}',
-      subText: source.isBalanceHidden
+      amountText: hidden ? '₹ ••••••••' : '₹ ${format.format(source.balance)}',
+      subText: hidden
           ? 'of ₹ ••••'
           : target > 0
           ? 'of ₹ ${compactFormat.format(target)}'
@@ -517,6 +542,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     final liquidColor = hasCredit
         ? Colors.green
         : _getProgressColor(usagePercent);
+    final hidden = _isHidden(source);
 
     return _buildLiquidCard(
       source: source,
@@ -527,10 +553,10 @@ class _DashboardScreenState extends State<DashboardScreen>
           ? 'Credit'
           : '${(usagePercent * 100).toStringAsFixed(0)}%',
       chipColor: liquidColor,
-      amountText: source.isBalanceHidden
+      amountText: hidden
           ? '₹ ••••••••'
           : '₹ ${format.format(source.balance.abs())}',
-      subText: source.isBalanceHidden
+      subText: hidden
           ? 'of ₹ •••• limit'
           : limit > 0
           ? 'of ₹ ${compactFormat.format(limit)} limit'
